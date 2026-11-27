@@ -566,6 +566,9 @@ function openapiSpec() {
 }
 
 app.get("/favicon.ico", (_req, res) => res.sendFile(join(__dir, "favicon.ico")));
+app.get("/icon.svg", (_req, res) => res.sendFile(join(__dir, "icon.svg")));
+// Public domain-control proof: grants no API, wallet or account access.
+app.get("/.well-known/agentcharts.txt", (_req, res) => res.type("text/plain").send("agentcharts-claim=21205ebd7faf8cb52a6067a0501b38159e2083f7\n"));
 
 const PORT = process.env.PORT || 3000;
 // Exported so tests can boot the real app and read the real served surfaces.
