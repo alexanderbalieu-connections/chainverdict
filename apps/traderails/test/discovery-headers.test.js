@@ -73,7 +73,10 @@ test('the landing page lists every route the service actually sells', async () =
   const { srv, base } = await boot();
   try {
     const disc = await (await fetch(base + '/.well-known/x402.json')).json();
-    const html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const redirect = await fetch(base + '/', { redirect: 'manual' });
+    assert.equal(redirect.status, 308);
+    assert.equal(redirect.headers.get('location'), 'https://chainverdict.xyz/traderails');
+    const html = fs.readFileSync(path.join(root, '..', '..', 'src', 'landing.html'), 'utf8');
     // GET and POST on one path are one row to a human, so compare distinct paths.
     for (const p of [...new Set(disc.endpoints.map((e) => e.path))])
       assert.ok(html.includes(p),

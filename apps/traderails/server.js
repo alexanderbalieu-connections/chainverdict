@@ -296,8 +296,10 @@ ${['/', '/retirement.json', '/llms.txt', '/openapi.json', '/.well-known/x402.jso
   .map((u) => `  <url><loc>https://trade.chainverdict.xyz${u}</loc></url>`).join('\n')}
 </urlset>
 `));
-  app.get(['/', '/index.html'], (req, res) =>
-    res.redirect(308, 'https://chainverdict.xyz/traderails' + req.url.slice(req.path.length)));
+  app.get(['/', '/index.html'], (req, res) => {
+    if (retired) return res.status(410).type('text/plain').send('TradeRails is retired. No payment is accepted. See /retirement.json.\n');
+    return res.redirect(308, 'https://chainverdict.xyz/traderails' + req.url.slice(req.path.length));
+  });
 
   return { app, signer };
 }
