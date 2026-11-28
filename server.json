@@ -3,9 +3,17 @@
   "name": "xyz.chainverdict/chainverdict",
   "title": "ChainVerdict",
   "websiteUrl": "https://chainverdict.xyz/",
-  "icons": [{ "src": "https://chainverdict.xyz/icon.svg", "mimeType": "image/svg+xml", "sizes": ["any"] }],
+  "icons": [
+    {
+      "src": "https://chainverdict.xyz/icon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": [
+        "any"
+      ]
+    }
+  ],
   "description": "Pay-per-call x402 checks before an agent moves money: token safety, wallet risk, identifiers.",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "remotes": [
     {
       "type": "streamable-http",

@@ -1,6 +1,6 @@
 {
   "name": "chainverdict",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "description": "Signed checks for agent payments, identifiers and Base data",
   "main": "src/index.js",
   "directories": {
