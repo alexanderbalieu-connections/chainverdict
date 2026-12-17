@@ -42,12 +42,12 @@ test('manual retirement blocks every advertised method before any payment work a
  assert.equal((await(await fetch(url+'/health')).json()).mode,'retired');
  for(const path of ['/','/index.html','/llms.txt']) assert.match(await(await fetch(url+path)).text(),/retired/i);
 });
-test('maintenance notice does not withdraw routes or change the pinned signing identity',async t=>{
+test('active status does not deprecate routes or change the pinned signing identity',async t=>{
  const {url,signer}=await boot(t,{retired:false,payTo:null});
  const notice=await(await fetch(url+'/retirement.json')).json();
- assert.equal(notice.status,'maintenance');assert.equal(notice.automaticRetirement,false);
+ assert.equal(notice.status,'active');assert.equal(notice.automaticRetirement,false);
  assert.equal(notice._attestation.keyId,signer.keyId);
  const res=await fetch(url+'/v1/gtin/validate?code=4006381333931');assert.equal(res.status,200);
- assert.match(res.headers.get('link'),/retirement/);assert.equal((await res.json()).valid,true);
+ assert.match(res.headers.get('link'),/retirement.*describedby/);assert.doesNotMatch(res.headers.get('link'),/deprecation/);assert.equal((await res.json()).valid,true);
  assert.equal((await(await fetch(url+'/.well-known/x402.json')).json()).endpoints.length,9);
 });

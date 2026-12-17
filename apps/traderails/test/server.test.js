@@ -66,6 +66,53 @@ test('paid mode: paid routes return HTTP 402 with a valid offer', async (t) => {
 
   const res = await fetch(`${base}/v1/gtin/validate?code=4006381333931`);
   assert.equal(res.status, 402);
+  for (const [query, status] of [['',400],['?q=tablet',422],['?q=steam+turbine',422],['?q=coffee&limit=-1',400],['?q=a&q=b',400],['?q=cotton+t-shirt',402],['?description=running+shoes',402]]) {
+    const result = await fetch(base + '/v1/hs/classify' + query);
+    assert.equal(result.status,status,query);
+    assert.equal(result.headers.has('payment-required'),status===402);
+    assert.equal(result.headers.get('access-control-allow-origin'), '*');
+  }
+  const doc = await (await fetch(base+'/.well-known/x402.json')).json();
+  for (const route of doc.endpoints.filter(r => r.method==='GET')) {
+    const u = new URL(route.exampleUrl);
+    assert.equal(u.pathname,route.path);
+    assert.equal((await fetch(base+u.pathname+u.search)).status,402,route.path);
+  }
   // Health stays free even in paid mode.
   assert.equal((await (await fetch(`${base}/health`)).json()).mode, 'paid');
+});
+
+test('HS check stops unsupported payments and returns a signed result through the real SDK with a local facilitator', async t => {
+  let settled = 0, verified = 0;
+  const payer = '0x' + '9'.repeat(40);
+  const {app,signer} = createApp({
+    payTo:'0x' + '8'.repeat(40), log:()=>{}, syncFacilitatorOnStart:true,
+    facilitatorClient: {
+      async getSupported() { return {kinds:[{x402Version:2,scheme:'exact',network:'eip155:8453'}],extensions:[],signers:{}}; },
+      async verify() { verified++; return {isValid:true,payer}; },
+      async settle() { settled++; return {success:true,transaction:'0x'+'b'.repeat(64),network:'eip155:8453',payer}; },
+    },
+  });
+  const server = app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  t.after(()=>server.close());
+  const path = 'http://127.0.0.1:' + server.address().port + '/v1/hs/classify?q=';
+  const quote = await fetch(path+'cotton+t-shirt');
+  assert.equal(quote.status,402);
+  const offer = JSON.parse(Buffer.from(quote.headers.get('payment-required'),'base64').toString());
+  const payment = {x402Version:2,resource:offer.resource,accepted:offer.accepts[0],payload:{signature:'synthetic',authorization:{from:payer}}};
+  const headers = {'payment-signature':Buffer.from(JSON.stringify(payment)).toString('base64')};
+  assert.equal((await fetch(path+'portable+charger',{headers})).status,422);
+  assert.equal(verified,0);
+  assert.equal(settled,0);
+  const response = await fetch(path+'cotton+t-shirt',{headers});
+  assert.equal(response.status,200);
+  const result = await response.json();
+  assert.equal(result.candidates[0].hsHeading,'6109');
+  assert.equal(result._attestation.keyId,signer.keyId);
+  const [h,p,s] = result._attestation.jws.split('.');
+  const key = crypto.createPublicKey({key:signer.wellKnown().keys[0],format:'jwk'});
+  assert.ok(crypto.verify(null,Buffer.from(h+'.'+p),key,Buffer.from(s,'base64url')));
+  assert.deepEqual(JSON.parse(Buffer.from(p,'base64url')).candidates,result.candidates);
+  assert.equal(settled,1);
 });

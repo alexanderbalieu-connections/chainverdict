@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare x402 API history | ChainVerdict Pulse</title>
+<meta name="description" content="Compare two public APIs over the same UTC days. See how often Pulse found a readable payment offer and how quickly each API responded.">
+<link rel="canonical" href="https://chainverdict.xyz/compare">
+<link rel="stylesheet" href="/brand.css">
+<script type="module" src="/compare.js"></script>
+</head>
+<body class="cv-page"><a class="cv-skip" href="#main">Skip to content</a>
+<div class="cv-nav"><a class="cv-wordmark" href="/">ChainVerdict</a>
+<nav aria-label="Main navigation"><a href="/#rates">Services &amp; prices</a><a href="/#tools">Free tools</a><a href="/pulse/status.html">Status</a></nav></div>
+<main id="main" class="cv-content cv-compare">
+<section><p class="cv-kicker">Pulse · Free comparison</p>
+<h1>Compare two paid APIs</h1>
+<p>Before you build around an API, see how often it showed a readable payment offer. Compare up to six completed UTC days without connecting a wallet.</p>
+<p id="state" role="status">Checking recent Pulse records…</p>
+<noscript>Enable JavaScript or <a href="/compare/history.json">get the public data</a>.</noscript>
+<div id="controls" hidden>
+<div class="cv-links"><button id="sample" type="button">Try two search APIs</button><button id="clear" type="button">Clear both</button></div>
+<div class="cv-grid cv-catalog-grid">
+<article><label for="filterA">Find API A</label><input id="filterA" type="search" placeholder="Search by domain or path" maxlength="160" autocomplete="off">
+<label for="a">API A</label><select id="a"></select><p id="labelA"></p></article>
+<article><label for="filterB">Find API B</label><input id="filterB" type="search" placeholder="Search by domain or path" maxlength="160" autocomplete="off">
+<label for="b">API B</label><select id="b"></select><p id="labelB"></p></article>
+</div>
+<p class="cv-note" role="status" id="summary"></p>
+<div id="results" hidden>
+<div class="table-wrap" role="region" aria-label="Daily comparison" tabindex="0">
+<table><caption>Readable offers / probes and mean response time</caption>
+<thead><tr><th scope="col">UTC day</th><th scope="col">API A</th><th scope="col">API B</th></tr></thead><tbody id="days"></tbody></table>
+</div>
+<p class="cv-links"><button type="button" id="download">Save comparison as JSON</button><a href="#buy">Get a fresh check</a></p>
+</div></div>
+<details><summary>How to read these numbers</summary>
+<p>Pulse sends unpaid GET requests from one location. An offer counts when the HTTP 402 response passes the Pulse parser. Some APIs require POST, parameters or credentials. A zero can mean the probe did not fit the API. It does not establish an outage.</p>
+<p>Totals use only days sampled for both URLs. Times are daily means for timed requests, including errors. A quick error can look fast. The samples may cover different hours. “Limited overlap” means fewer than three shared days or fewer than 30 probes on either side. These are display thresholds, not a statistical guarantee.</p>
+<p>This view checks daily record hashes against Pulse’s published roots and excludes days with failed chain checks. It does not independently authenticate the issuer or verify Bitcoin timestamps. Only public HTTPS paths without query strings or obvious templates are listed. No purchases are tested. Check compatibility, price and the recipient before paying.</p>
+<p class="cv-links"><a href="/compare/history.json">Public JSON</a><a href="/pulse/collection-method.html">Collection method</a><a href="/pulse/status.html">Archive limitations</a></p>
+</details>
+</section>
+<section id="buy"><h2>Need a current answer?</h2>
+<p>These links request an unpaid quote. A standard browser stops at HTTP 402. In an x402 client, check the amount and recipient before approving a paid retry. Prices are per request in USDC on Base.</p>
+<div class="cv-grid">
+<article><h3>One API · 0.03 USDC</h3><p>Pulse Verdict runs a fresh check and adds recent latency, history and flags.</p>
+<div class="cv-links" id="quotes"></div></article>
+<article><h3>A watchlist · 0.15 USDC</h3><p>The feed gives one snapshot across tracked APIs. Check coverage and last probe times. It does not run a fresh check for every URL.</p>
+<div class="cv-links"><a href="https://pulse.chainverdict.xyz/v1/feed/sample">Free sample</a><a href="https://pulse.chainverdict.xyz/v1/feed">Feed quote</a></div></article>
+</div>
+<details><summary>Watch for changes between feed snapshots</summary>
+<p>Save the <a href="https://pulse.chainverdict.xyz/v1/feed/sample">free five-row sample</a> twice at different times as older.json and newer.json. <a href="/pulse-watch.mjs" download>Download the local comparison script</a>, review it, then use Node.js 24 to run it from the same folder.</p>
+<pre><code>node pulse-watch.mjs older.json newer.json</code></pre>
+<p>For a watchlist, add a third file containing a JSON array of exact public URLs. The script flags price changes, new warnings, fewer than three probes, data over an hour old and availability drops of at least five percentage points. The sample can rotate. Missing rows do not mean outages.</p>
+<p>The script reads local files only. It cannot verify signatures or make purchases. Exit 2 means partial data or something to review, 1 means invalid input and 0 means no flags triggered on complete inputs.</p>
+</details>
+<p><a href="/pulse/purchase-evidence.html">Investigate changes in advertised payment terms</a> or <a href="mailto:contact@chainverdict.xyz?subject=Pulse%20coverage">request coverage for a public API</a>.</p>
+</section></main>
+<div class="cv-footer"><nav aria-label="Footer"><a href="/">ChainVerdict</a><a href="/service-information">Privacy &amp; service information</a></nav></div>
+</body></html>

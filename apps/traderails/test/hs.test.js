@@ -22,3 +22,16 @@ test('HS classify: unknown goods -> none, honest coverage note', () => {
   assert.equal(r.confidence, 'none');
   assert.match(r.coverage, /does not cover/);
 });
+
+test('substrings, accessory descriptions and filler words cannot create a paid match', () => {
+  for (const q of ['wholesale steel valves', 'portable charger', 'steam turbine', 'tablet', 'laptop sleeve', 'case for smartphone', 'of and for', 'coffee grinder']) {
+    assert.equal(classifyHs(q).confidence, 'none', q);
+  }
+  assert.deepEqual(classifyHs('wooden coffee tables').candidates.map(r=>r.hsHeading), ['9403']);
+  const shirt = classifyHs('short sleeve knitted cotton T-shirts').candidates[0];
+  assert.equal(shirt.hsHeading,'6109');
+  assert.equal(shirt.matchedPhrase,'t shirts');
+  assert.equal(shirt.headingSummary,shirt.officialHeadingText);
+  assert.equal(classifyHs('laptop and headphones',1).confidence,'low');
+  assert.match(classifyHs('running shoes').review,/upper and outer sole/);
+});

@@ -12,6 +12,26 @@ saying what was checked, how fresh it is and what it does **not** establish, and
 is Ed25519-signed. **No LLM inference anywhere:** every answer is a deterministic
 computation or a live read of external state, results from live external sources can change over time.
 
+## Try the two buyer workflows
+
+- [Compare x402 APIs](https://chainverdict.xyz/compare) over shared UTC days. The [free JSON sample](https://chainverdict.xyz/compare/history.json) contains unpaid GET observations. A readable offer does not prove delivery. Choose a [fresh verdict](https://pulse.chainverdict.xyz/openapi.json) for one URL or [preview the bulk feed](https://pulse.chainverdict.xyz/v1/feed/sample) for a watchlist.
+- [Check HS coverage](https://chainverdict.xyz/traderails#coverage) before requesting a signed shortlist. The English matcher covers 35 headings. Missing input returns 400 and unsupported descriptions return 422 before payment. The shortlist needs human tariff review.
+
+For recurring checks, save two Pulse feed snapshots and run the [offline watchlist script](scripts/pulse-watch.mjs) with Node 24. It reads no credentials and never makes a request.
+
+```sh
+node scripts/pulse-watch.mjs older.json newer.json
+```
+
+Add an optional third file with a JSON array of exact public URLs. Exit 2 means review or partial data, 1 means invalid input and 0 means no flags on complete inputs. The free five-row sample rotates. This is a local diff, so verify sources separately.
+
+These examples request quotes only. Inspect the returned payment terms before any signed retry.
+
+```sh
+curl -i 'https://pulse.chainverdict.xyz/v1/verdict?url=https%3A%2F%2Fchainverdict.xyz%2Fv1%2Fdata%2Fblock'
+curl -i 'https://trade.chainverdict.xyz/v1/hs/classify?q=knitted%20cotton%20T-shirt'
+```
+
 ## MCP server
 
 ChainVerdict is a remote **MCP (Model Context Protocol) server**, built on the

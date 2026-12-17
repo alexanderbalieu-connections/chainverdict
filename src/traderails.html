@@ -1,10 +1,22 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TradeRails | Trade and logistics checks</title><meta name="description" content="API checks for barcodes, logistics identifiers and customs heading candidates."><link rel="stylesheet" href="/brand.css"></head>
+<title>TradeRails | Trade and logistics checks</title><meta name="description" content="API checks for barcodes, logistics identifiers and customs heading candidates."><link rel="stylesheet" href="/brand.css"><script defer src="/hs-check.js"></script></head>
 <body class="cv-page"><a class="cv-skip" href="#main">Skip to content</a>
 <div class="cv-nav"><a class="cv-wordmark" href="https://chainverdict.xyz/">ChainVerdict</a>
 <nav aria-label="Main navigation"><a href="/pulse/evidence.html#live-check">Check an API</a><a href="/pulse/inspector.html">Inspect requests</a><a href="https://chainverdict.xyz/#rates">Services &amp; prices</a><a href="/pulse/status.html">Evidence &amp; status</a></nav></div>
 <main id="main" tabindex="-1" class="cv-content">
 <section class="cv-hero"><p class="cv-kicker">ChainVerdict / TradeRails</p><h1>Check trade and logistics identifiers.</h1><p>Validate barcodes, container numbers and vessel identifiers, or get candidate customs headings from a goods description.</p></section>
-<section id="endpoints"><h2>Routes and prices</h2><p>Prices are in USDC per request. The current x402 quote is returned with HTTP 402. Format checks do not verify ownership. Customs heading suggestions are a starting point for review.</p><p class="cv-links"><a href="https://trade.chainverdict.xyz/openapi.json">API reference</a><a href="https://trade.chainverdict.xyz/llms.txt">Agent guide</a><a href="https://trade.chainverdict.xyz/.well-known/x402.json">x402 discovery</a></p><p><a href="/#traderails-prices">See TradeRails API calls and prices</a>.</p><p>TradeRails is in maintenance. <a href="https://trade.chainverdict.xyz/retirement.json">Read the lifecycle notice</a>.</p></section></main>
+<section id="coverage" class="cv-compare">
+<h2>Check HS coverage for free</h2>
+<p>Our English keyword matcher covers 35 four-digit headings. Try a short, generic description such as “knitted cotton T-shirt”. This sends your text to TradeRails in a URL that may appear in logs. Leave out confidential information.</p>
+<label for="goods">Goods description</label>
+<input id="goods" maxlength="512" placeholder="Knitted cotton T-shirt" autocomplete="off">
+<button id="preview" type="button" disabled>Check coverage</button>
+<p id="answer" role="status">No wallet connection or payment. A match means there is a suggestion to review.</p>
+<code id="request"></code>
+<details><summary>What does a paid result include?</summary>
+<p>For “knitted cotton T-shirt”, the matcher suggests heading 6109 based on “t shirt”. The signed response includes the matching phrase, a short heading summary and review guidance. Always check the relevant tariff and consult a broker before filing. No duty rates or final customs codes are provided.</p>
+<p>Use the request above in an x402 client only if you want to pay. Review the quote before signing. <a href="https://trade.chainverdict.xyz/openapi.json">Read the API specification</a>.</p></details>
+<noscript>Enable JavaScript for the coverage check.</noscript></section>
+<section id="endpoints"><h2>Routes and prices</h2><p>Prices are in USDC per request. The current x402 quote is returned with HTTP 402. Format checks do not verify ownership. Customs heading suggestions are a starting point for review.</p><p class="cv-links"><a href="https://trade.chainverdict.xyz/openapi.json">API reference</a><a href="https://trade.chainverdict.xyz/llms.txt">Agent guide</a><a href="https://trade.chainverdict.xyz/.well-known/x402.json">x402 discovery</a></p><p><a href="/#traderails-prices">See TradeRails API calls and prices</a>.</p><p>All nine TradeRails routes are active. <a href="https://trade.chainverdict.xyz/retirement.json">Read the lifecycle notice</a>.</p></section></main>
 <div class="cv-footer"><nav aria-label="Footer"><a href="/pulse/">Pulse</a><a href="/traderails">TradeRails</a><a href="https://chainverdict.xyz/service-information">Privacy &amp; service information</a><a href="mailto:contact@chainverdict.xyz">Contact</a></nav></div></body></html>

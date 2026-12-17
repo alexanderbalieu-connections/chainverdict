@@ -74,14 +74,14 @@ export function createApp(config = {}) {
   });
   const paidMode = Boolean(payTo) && !retired;
   const lifecycle = {
-    status: retired ? 'retired' : 'maintenance',
-    noticePublished: '2026-10-03', reviewOn: '2026-10-31',
-    retirementNoEarlierThan: '2026-11-02', automaticRetirement: false,
+    status: retired ? 'retired' : 'active',
+    noticePublished: '2026-12-17', reviewOn: null,
+    retirementNoEarlierThan: null, automaticRetirement: false,
     message: retired
       ? 'TradeRails paid routes are retired. No payment is requested or settled.'
-      : 'TradeRails is in maintenance and under retirement review. Existing routes and prices remain available. Any retirement will be manually reviewed, no earlier than 2 November 2026.',
+      : 'TradeRails is active. All nine routes remain available. No retirement is scheduled.',
     contact: 'contact@chainverdict.xyz', notice: '/retirement.json',
-    source: 'https://github.com/alexanderbalieu-connections/traderails',
+    source: 'https://github.com/alexanderbalieu-connections/chainverdict/tree/main/apps/traderails',
   };
 
   // Wrap a computed result with a signed envelope.
@@ -112,7 +112,7 @@ const ROUTE_TABLE = {
   'GET /v1/imo/validate':       { price: 'identifier', description: 'Validate an IMO ship identification number check digit.' },
   'GET /v1/gs1/decode':         { price: 'decode',     description: 'Decode a GS1 element string / GS1-128 / DataMatrix AI payload into structured fields (GTIN, batch, expiry, serial, weights) with per-AI validation. Accepts human "(01)...(17)..." or raw FNC1 form.' },
   'POST /v1/gs1/decode':        { price: 'decode',     description: 'Decode a GS1 element string (POST body { data }).' },
-  'GET /v1/hs/classify':        { price: 'hs',         description: 'Deterministic HS-code triage: ranked candidate headings with official heading text, GRI note and broker disclaimer. Not a customs ruling.' },
+  'GET /v1/hs/classify':        { price: 'hs',         description: 'Deterministic HS-code triage: ranked candidate headings with matching phrases and short summaries, GRI note and broker disclaimer. Not a customs ruling.' },
 };
 // ---- Bazaar discovery -----------------------------------------------------
 // The CDP facilitator only catalogs a route that declares extensions.bazaar.
@@ -126,7 +126,7 @@ const BZ = {
   'GET /v1/imo/validate':       { in: { code: 'IMO 9074729' },    d: 'IMO ship identification number', out: { valid: true } },
   'GET /v1/gs1/decode':         { in: { data: '(01)04006381333931(17)261231(10)LOT1' }, k: 'data', d: 'GS1 element string / GS1-128 payload', out: { valid: true, elements: [] } },
   'POST /v1/gs1/decode':        { body: { data: '(01)04006381333931(17)261231(10)LOT1' }, out: { valid: true, elements: [] } },
-  'GET /v1/hs/classify':        { in: { q: 'running shoes' },     k: 'q', d: 'Goods description to triage against HS-2022 headings', out: { candidates: [], confidence: 'high' } },
+  'GET /v1/hs/classify':        { in: { q: 'running shoes' },     k: 'q', d: 'Goods description to triage against HS-2022 headings', out: classifyHs('running shoes') },
 };
 function bzExt(route) {
   const m = BZ[route]; if (!m) return undefined;
@@ -147,7 +147,7 @@ function bzExt(route) {
   for (const rk of Object.keys(ROUTE_TABLE)) {
     const [method, route] = rk.split(' ');
     app[method.toLowerCase()](route, (req, res, next) => {
-      res.set('Link', '</retirement.json>; rel="deprecation"');
+      res.set('Link', retired ? '</retirement.json>; rel="deprecation"' : '</retirement.json>; rel="describedby"');
       if (!retired) return next();
       res.status(410).json(signed('service.retired', {
         error: 'service_retired', route: rk, lifecycle,
@@ -158,6 +158,23 @@ function bzExt(route) {
   const settlements = settlementEvidence({ service: 'traderails', logAttempt: console.log, onRecord: r => settlementRecords.add(r), routeKeys: Object.keys(ROUTE_TABLE), log: message => log(message) });
   if (!retired) app.use(settlements.middleware);
   if (!retired) app.use(rejectPaidHead(Object.keys(ROUTE_TABLE)));
+
+  // Resolve coverage before the SDK can request a signature or settle a charge.
+  if (!retired) app.get('/v1/hs/classify', (req, res, next) => {
+    const {q, description, limit} = req.query;
+    const text = q ?? description;
+    if (typeof text !== 'string' || !text.trim() || text.length > 512 ||
+        (q !== undefined && description !== undefined) ||
+        (limit !== undefined && (typeof limit !== 'string' || !/^(?:[1-9]|[12][0-9]|3[0-5])$/.test(limit)))) {
+      return res.status(400).json({error: 'Use one goods description (q or description, 1–512 characters) and an optional limit of 1–35.', example: 'running shoes'});
+    }
+    const result = classifyHs(text, Number(limit) || 5);
+    if (!result.candidates.length) {
+      return res.status(422).json({error: 'no_supported_match', message: result.review, coverage: result.coverage});
+    }
+    res.locals.hs = result;
+    next();
+  });
 
   if (!retired) app.post('/v1/gs1/decode', (req, res, next) => {
     if (typeof req.body?.data !== 'string' || !req.body.data.trim()) {
@@ -208,11 +225,11 @@ function bzExt(route) {
   app.get('/v1/gtin/prefix', (req, res) => res.json(signed('gtin.prefix', lookupPrefix(req.query.code || ''))));
   app.get('/v1/sscc/validate', (req, res) => res.json(signed('sscc.validate', validateSscc(req.query.code || ''))));
   app.get('/v1/container/validate', (req, res) => res.json(signed('container.validate', validateContainer(req.query.code || ''))));
-  app.get('/v1/imo/validate', (req, res) => res.json(signed('imo.validate', validateImo(req.query.code || ''))));
+  app.get('/v1/imo/validate', (req, res) => res.json(signed('imo.validate', validateImo(req.query.code || req.query.number || ''))));
   const decodeHandler = (data, res) => res.json(signed('gs1.decode', decodeGs1(String(data || ''))));
   app.get('/v1/gs1/decode', (req, res) => decodeHandler(req.query.data, res));
   app.post('/v1/gs1/decode', (req, res) => decodeHandler(req.body?.data, res));
-  app.get('/v1/hs/classify', (req, res) => res.json(signed('hs.classify', classifyHs(req.query.q || req.query.description || '', Number(req.query.limit) || 5))));
+  app.get('/v1/hs/classify', (req, res) => res.json(signed('hs.classify', res.locals.hs)));
 
   }
 
@@ -238,7 +255,10 @@ function bzExt(route) {
       lifecycle,
       endpoints: (retired ? [] : Object.entries(ROUTE_TABLE)).map(([rk, m]) => {
         const i = rk.indexOf(' ');
-        return { path: rk.slice(i + 1), price: prices[m.price], method: rk.slice(0, i) };
+        const path = rk.slice(i + 1);
+        const sample = BZ[rk]?.in;
+        return { path, price: prices[m.price], method: rk.slice(0, i),
+          ...(sample && rk.startsWith('GET ') ? { exampleUrl: 'https://trade.chainverdict.xyz' + path + '?' + new URLSearchParams(sample) } : {}) };
       }),
       network, payTo: retired ? null : payTo || null,
     });
@@ -247,7 +267,7 @@ function bzExt(route) {
   app.get('/llms.txt', (req, res) => {
     if (retired) return res.type('text/plain').send('# TradeRails — retired\nPaid routes return signed HTTP 410. No payment is accepted.\nSee /retirement.json and /.well-known/signing-key.json.\n');
     res.type('text/plain').send(`# TradeRails
-Maintenance notice: ${lifecycle.message} See /retirement.json.
+Service status: ${lifecycle.message} See /retirement.json.
 Deterministic trade & logistics primitives for commerce agents. USDC on Base via x402, no keys, no signup.
 Every paid response is Ed25519-signed (compact JWS) and re-verifiable offline against /.well-known/signing-key.json.
 Pure public-spec math (GS1 General Specifications, ISO 6346, IMO): deterministic checks with no LLM in the serving path. Reference tables and specifications can change; this is not a customs ruling.
@@ -261,7 +281,7 @@ Pure public-spec math (GS1 General Specifications, ISO 6346, IMO): deterministic
 - GET /v1/imo/validate?code=  (${prices.identifier}) — IMO ship identification number.
 - GET /v1/gs1/decode?data=  (${prices.decode}) — decode GS1 element string / GS1-128 (AIs: GTIN, batch, expiry, serial, weight). Human "(01)...(17)..." or raw FNC1.
 - POST /v1/gs1/decode  (${prices.decode}) — same decode, GS1 payload in a JSON body { data } instead of the query string.
-- GET /v1/hs/classify?q=  (${prices.hs}) — HS-code triage: ranked candidate headings + official text + GRI note. Informational, not a customs ruling.
+- GET /v1/hs/classify?q=  (${prices.hs}) — HS-code triage: ranked candidate headings + match reasons + GRI note. Informational, not a customs ruling. Try ?q=running%20shoes without a payment header. 400 means invalid input, 422 means no supported match. Only a 402 quote is eligible for a paid retry.
 
 ## Discovery
 - OpenAPI: /openapi.json
@@ -320,7 +340,26 @@ function openapi(prices) {
       '/v1/container/validate': { get: { summary: `Validate ISO 6346 container (${prices.identifier})`, parameters: [{ name: 'code', in: 'query', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'OK', content: { 'application/json': { schema: { type: 'object', properties: { valid: { type: 'boolean' }, _attestation: { type: 'object' } }, additionalProperties: true } } } } } } },
       '/v1/imo/validate': { get: { summary: `Validate IMO ship number (${prices.identifier})`, parameters: [{ name: 'code', in: 'query', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'OK', content: { 'application/json': { schema: { type: 'object', properties: { valid: { type: 'boolean' }, _attestation: { type: 'object' } }, additionalProperties: true } } } } } } },
       '/v1/gs1/decode': { post: { summary: `Decode GS1 element string, POST body (${prices.decode})`, requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['data'], properties: { data: { type: 'string', example: '(01)04006381333931(17)261231(10)LOT1' } } } } } }, responses: { '200': { description: 'OK' } } }, get: { summary: `Decode GS1 element string (${prices.decode})`, parameters: [{ name: 'data', in: 'query', required: true, schema: { type: 'string' }, example: '(01)04006381333931(17)261231(10)LOT1' }], responses: { '200': { description: 'OK', content: { 'application/json': { schema: { type: 'object', properties: { valid: { type: 'boolean' }, _attestation: { type: 'object' } }, additionalProperties: true } } } } } } },
-      '/v1/hs/classify': { get: { summary: `HS-code triage (${prices.hs})`, parameters: [{ name: 'q', in: 'query', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'OK', content: { 'application/json': { schema: { type: 'object', properties: { valid: { type: 'boolean' }, _attestation: { type: 'object' } }, additionalProperties: true } } } } } } },
+      '/v1/hs/classify': { get: {
+        summary: `Shortlist four-digit HS headings (${prices.hs})`,
+        description: 'Limited English keyword coverage. Send an unpaid request first. A match does not establish a correct customs classification.',
+        parameters: [
+          { name: 'q', in: 'query', required: true, example: 'running shoes', schema: { type: 'string', minLength: 1, maxLength: 512 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 35, default: 5 } },
+        ],
+        responses: {
+          '200': { description: 'Signed shortlist. The legacy officialHeadingText field contains an abbreviated summary.', content: { 'application/json': { schema: {
+            type: 'object', properties: {
+              candidates: { type: 'array', items: { type: 'object', properties: {
+                hsHeading: { type: 'string' }, matchedPhrase: { type: 'string' }, headingSummary: { type: 'string' }, relativeScore: { type: 'integer' },
+              } } }, review: { type: 'string' }, confidence: { type: 'string' }, _attestation: { type: 'object' },
+            },
+          } } } },
+          '400': { description: 'Invalid description or limit. No payment requested.' },
+          '402': { description: 'Supported match. Review the quote before authorizing payment.' },
+          '422': { description: 'No supported match. No payment requested.' },
+        },
+      } },
     },
   };
 }

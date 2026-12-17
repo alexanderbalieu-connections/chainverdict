@@ -1,4 +1,5 @@
 import { paidCors } from "./lib/paid-cors.js";
+import { historyCache } from "./comparison-history.js";
 import { pulseWebsite } from "./pulse-website.js";
 import { settlementBuffer } from './lib/settlement-buffer.js';
 import { settlementEvidence } from './lib/settlement-evidence.js';
@@ -61,7 +62,7 @@ app.use((req, res, next) => {
 // which sets the header, was readable. These are public documents with no
 // credentials and no side effects; there is nothing here to protect.
 const PUBLIC_DOCS = new Set([
-  "/", "/openapi.json", "/llms.txt", "/health", "/robots.txt", "/sitemap.xml",
+  "/", "/compare/history.json", "/openapi.json", "/llms.txt", "/health", "/robots.txt", "/sitemap.xml",
   "/.well-known/x402.json", "/v1/methodology",
 ]);
 app.use((req, res, next) => {
@@ -279,6 +280,19 @@ if (X402_ENABLED) {
 
 // ---- Free discovery endpoints (agents & humans) ----
 app.use(pulseWebsite);
+const recentHistory = historyCache();
+app.get("/compare", (_req, res) => res.sendFile("compare.html", { root: __dir }));
+app.get("/pulse-watch.mjs", (_req, res) => res.download(join(__dir, "../scripts/pulse-watch.mjs"), "pulse-watch.mjs"));
+app.get("/compare.js", (_req, res) => res.sendFile("compare.js", { root: __dir }));
+app.get("/hs-check.js", (_req, res) => res.sendFile("hs-check.js", { root: __dir }));
+app.get("/compare/history.json", async (_req, res) => {
+  try {
+    const data = await recentHistory();
+    res.set("Cache-Control", "public, max-age=60, must-revalidate").json(data);
+  } catch {
+    res.set("Retry-After", "60").status(503).json({error: "No checked recent data available"});
+  }
+});
 app.get("/traderails", (_req, res) => res.sendFile("traderails.html", { root: __dir }));
 
 app.get("/", (req, res) => {
@@ -286,6 +300,7 @@ app.get("/", (req, res) => {
   res.json({
   service: "ChainVerdict",
   homepage: "https://chainverdict.xyz",
+  compare: "https://chainverdict.xyz/compare",
   purchaseEvidence: "https://chainverdict.xyz/pulse/purchase-evidence.html",
   description: "Repeatable checks on tokens, wallets, payments, identifiers and domains for software using crypto payments. Each result explains the sources, freshness and limitations. Observations do not establish trustworthiness, safety or successful delivery.",
   payment: { protocol: "x402", network: NETWORK, currency: "USDC" },
@@ -334,7 +349,7 @@ Sitemap: https://chainverdict.xyz/sitemap.xml
 app.get("/sitemap.xml", (_req, res) => res.type("application/xml").send(
 `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${["/", "/traderails", "/service-information", "/pulse/", "/pulse/evidence.html", "/pulse/inspector.html", "/pulse/purchase-evidence.html", "/pulse/status.html", "/pulse/verify.html", "/pulse/collection-method.html", "/pulse/comparison.html", "/pulse/evidence-example.html", "/llms.txt", "/openapi.json", "/.well-known/x402.json", "/v1/methodology"]
+${["/", "/compare", "/traderails", "/service-information", "/pulse/", "/pulse/evidence.html", "/pulse/inspector.html", "/pulse/purchase-evidence.html", "/pulse/status.html", "/pulse/verify.html", "/pulse/collection-method.html", "/pulse/comparison.html", "/pulse/evidence-example.html", "/llms.txt", "/openapi.json", "/.well-known/x402.json", "/v1/methodology"]
   .map((u) => `  <url><loc>https://chainverdict.xyz${u}</loc></url>`).join("\n")}
 </urlset>
 `));
@@ -375,13 +390,17 @@ Free local selected Base-USDC policy comparison plus a separate new dataset of s
 Existing Pulse feed/archive supply reusable bundles; read their live quotes. Cache within your own freshness policy.
 Original archive checker: https://pulse.chainverdict.xyz/evidence.html
 ## Compare two x402 providers before routing a batch
+Free comparison https://chainverdict.xyz/compare and JSON https://chainverdict.xyz/compare/history.json
+Join days[].rows by exact url on shared dates only. p = unpaid probes, v = parsable offers, l = daily mean milliseconds, self = same operator as Pulse. Missing samples are unknown. GET-only probes can miss POST or parameterised routes. Inspect skipped days. Record hashes are checked against Pulse roots, not independently authenticated.
+For a local watchlist diff, see https://chainverdict.xyz/compare#buy and https://chainverdict.xyz/pulse-watch.mjs (no wallet or network needed for the script).
+For a watchlist, inspect https://pulse.chainverdict.xyz/v1/feed/sample then request GET https://pulse.chainverdict.xyz/v1/feed for a paid snapshot. Check each lastProbeTs against your freshness limit. For a fresh individual probe use Verdict.
 GET https://pulse.chainverdict.xyz/v1/verdict?url=https%3A%2F%2Fchainverdict.xyz%2Fv1%2Fdata%2Fblock
 Replace url with each percent-encoded endpoint. Inspect the unpaid 402 quote before authorizing each request.
 Compare verdict.metrics.probes, firstProbeTs and lastProbeTs before comparing availability and latencyP95Ms. Review verdict.flags for payment changes. Sparse or disjoint samples are inconclusive. Prepayment observations cannot establish paid delivery.
 ## Find candidate Harmonized System headings
 GET https://trade.chainverdict.xyz/v1/hs/classify?q=cotton%20t-shirt
-Replace q with the encoded product description. Confirm the heading against the applicable tariff before filing.
-TradeRails remains available in maintenance, with retirement under review: https://trade.chainverdict.xyz/retirement.json
+Replace q with an English goods description. The 35-heading subset uses keyword matches. Invalid input returns 400 and unsupported descriptions return 422 before payment. Review the 402 offer before a paid retry. Confirm the heading against the applicable tariff before filing.
+TradeRails is active with no scheduled retirement. Lifecycle notice at https://trade.chainverdict.xyz/retirement.json
 
 ## Input privacy
 Identifier GET routes put the submitted value in the URL. URLs can appear in browser history and intermediary logs. Do not send sensitive account details merely to try the service; prefer local validation when confidentiality is required.

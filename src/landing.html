@@ -8,17 +8,17 @@
 <section class="cv-hero" id="checks">
 <h1>Check an API or find an HS code.</h1>
 <p>Compare paid APIs before routing traffic, or turn a product description into a shortlist of customs codes.</p>
-<div class="cv-actions"><a class="cv-primary" href="#rates">Browse services &amp; prices</a><a href="/pulse/evidence.html#live-check">Check an API for free</a></div>
+<div class="cv-actions"><a class="cv-primary" href="#rates">Browse services &amp; prices</a><a href="/compare">Compare APIs for free</a></div>
 </section>
 <section class="cv-grid" aria-label="Featured checks">
 <article><h2>Pulse Verdict</h2><p>0.03 USDC per call</p>
-<p>Choosing between two APIs? Compare how often each responds, how slow its slowest requests are and whether payment details vary. These checks happen before payment and cannot confirm delivery.</p>
-<details><summary>Compare two providers</summary><p>Request a verdict for each URL. Check the sample sizes and dates first. If either has little history, keep collecting evidence. Otherwise compare availability and 95th percentile response time. Review payment changes before switching.</p>
+<p>Get a fresh check for one API, with recent response times and payment flags. Start with a free comparison of past offers. Neither check confirms paid delivery.</p>
+<a href="/compare">Compare two providers</a><details><summary>When to buy a verdict</summary><p>Request a verdict for each URL. Check the sample sizes and dates first. If either has little history, keep collecting evidence. Otherwise compare availability and 95th percentile response time. Review payment changes before switching.</p>
 <p>Two verdicts cost 0.06 USDC at the listed price. Save the results and refresh when you reconsider a provider.</p>
 <a href="https://pulse.chainverdict.xyz/openapi.json">Pulse API reference</a></details></article>
 <article><h2>TradeRails HS classification</h2><p>0.05 USDC per call</p>
-<p>Describe a product such as a cotton T-shirt. Get ranked Harmonized System headings and official wording to review before preparing customs documents.</p>
-<details><summary>Look up a product</summary><p>Include the material and intended use. Compare the suggested headings against the destination tariff before filing. This is guidance only.</p>
+<p>Describe a product such as a cotton T-shirt. Check whether our 35-heading sample covers your description before paying for ranked four-digit suggestions.</p>
+<a href="/traderails#coverage">Check coverage for free</a><details><summary>Look up a product</summary><p>Include the material and intended use. Compare the suggested headings against the destination tariff before filing. This is guidance only.</p>
 <a href="https://trade.chainverdict.xyz/openapi.json">TradeRails API reference</a></details></article>
 </section>
 <section id="developers"><h2 id="rates">Services &amp; prices</h2>
@@ -67,7 +67,7 @@
 <tr><td>GET /v1/imo/validate?code=</td><td>IMO ship identification number check digit.</td><td>0.004</td></tr>
 <tr><td>GET /v1/gs1/decode?data=</td><td>Decode a GS1 element string / GS1-128 (GTIN, batch, expiry, serial, weight). Human <code>(01)…(17)…</code> or raw FNC1.</td><td>0.006</td></tr>
 <tr><td>POST /v1/gs1/decode</td><td>Decode a GS1 element string from a JSON request body.</td><td>0.006</td></tr>
-<tr><td>GET /v1/hs/classify?q=</td><td>HS-code triage: ranked candidate headings + official text + GRI note. <em>Informational, not a customs ruling.</em></td><td>0.05</td></tr></table></div>
+<tr><td>GET /v1/hs/classify?q=</td><td>HS-code triage: candidate headings, summaries and matching phrases. <em>Informational, not a customs ruling.</em></td><td>0.05</td></tr></table></div>
 </details>
 </article>
 <article id="pulse-prices" class="cv-catalog">
@@ -86,7 +86,8 @@
 <details id="try"><summary>How API payments work</summary><p>For example, a token check returns 402 Payment Required · $0.01 USDC. An x402 client can retry with payment authorization.</p></details>
 </section>
 <section id="how"><h2 id="tools">Free tools</h2>
-<ul><li><a href="/pulse/evidence.html#live-check">Check a live API</a> to see the payment terms it advertises.</li>
+<ul><li><a href="/compare">Compare two APIs</a> over the same days and save the results.</li>
+<li><a href="/pulse/evidence.html#live-check">Check a live API</a> to see the payment terms it advertises.</li>
 <li><a href="/pulse/inspector.html">Compare requests in Inspector</a> to spot changes in price, recipient or other terms.</li>
 <li id="evidence"><a href="/pulse/purchase-evidence.html">Explore payment history</a> to see what Pulse observed and download the evidence.</li></ul>
 <p>Free tools never pay. An observation does not verify identity, authorize a purchase or confirm delivery.</p>

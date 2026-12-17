@@ -2,7 +2,7 @@
 //
 // IMPORTANT SCOPE: this is a *lexical* classifier over a curated, bundled
 // subset of HS-2022 headings. It is decision-support triage, NOT a customs
-// ruling. It returns ranked candidate headings with the official heading text
+// ruling. It returns ranked candidate headings with short heading summaries
 // so a licensed customs broker (or the agent's human) can confirm. No LLM in
 // the serving path — same word in → same ranking out.
 //
@@ -14,7 +14,7 @@
 // categories. Deliberately bounded and honest about coverage.
 const HEADINGS = [
   ['0901', 'Coffee, whether or not roasted or decaffeinated; coffee husks and skins', ['coffee', 'espresso', 'roasted coffee', 'coffee beans', 'decaf']],
-  ['0902', 'Tea, whether or not flavoured', ['tea', 'green tea', 'black tea', 'herbal tea']],
+  ['0902', 'Tea, whether or not flavoured', ['tea', 'green tea', 'black tea', 'oolong']],
   ['1806', 'Chocolate and other food preparations containing cocoa', ['chocolate', 'cocoa', 'candy bar', 'confectionery chocolate']],
   ['1905', 'Bread, pastry, cakes, biscuits and other bakers wares', ['bread', 'biscuit', 'cookie', 'cake', 'pastry', 'wafer', 'crackers']],
   ['2009', 'Fruit and vegetable juices, unfermented', ['juice', 'orange juice', 'apple juice', 'fruit juice']],
@@ -31,67 +31,78 @@ const HEADINGS = [
   ['6109', 'T-shirts, singlets and other vests, knitted or crocheted', ['t-shirt', 'tshirt', 'tee shirt', 'tank top', 'vest knitted']],
   ['6110', 'Jerseys, pullovers, cardigans, waistcoats, knitted or crocheted', ['sweater', 'pullover', 'hoodie', 'cardigan', 'jumper', 'jersey knitted']],
   ['6203', 'Men suits, jackets, trousers and shorts (not knitted)', ['trousers', 'mens suit', 'jacket woven', 'shorts woven', 'pants mens']],
-  ['6204', 'Women suits, dresses, skirts, trousers (not knitted)', ['dress', 'skirt', 'womens suit', 'blouse woven', 'womens trousers']],
-  ['6403', 'Footwear with outer soles of rubber/plastics and uppers of leather', ['shoes leather', 'leather boots', 'leather footwear', 'dress shoes']],
+  ['6204', 'Women suits, dresses, skirts, trousers (not knitted)', ['dress', 'skirt', 'womens suit', 'womens trousers']],
+  ['6403', 'Footwear with outer soles of rubber/plastics and uppers of leather', ['shoes leather', 'leather boots', 'leather footwear', 'leather shoes']],
   ['6404', 'Footwear with outer soles of rubber/plastics and textile uppers', ['sneakers', 'trainers', 'canvas shoes', 'sports shoes', 'running shoes']],
   ['7013', 'Glassware for table, kitchen, toilet, office, indoor decoration', ['glassware', 'drinking glass', 'glass cup', 'glass vase', 'glass bowl']],
-  ['8471', 'Automatic data-processing machines (computers) and units thereof', ['laptop', 'computer', 'server', 'desktop computer', 'notebook computer', 'ssd', 'hard drive', 'keyboard computer']],
+  ['8471', 'Automatic data-processing machines (computers) and units thereof', ['laptop', 'computer', 'server', 'desktop computer', 'notebook computer', 'hard drive', 'keyboard computer']],
   ['8517', 'Telephone sets, incl. smartphones, and other apparatus for communication', ['smartphone', 'mobile phone', 'cell phone', 'telephone', 'router', 'modem', 'network switch']],
   ['8518', 'Microphones, loudspeakers, headphones, amplifiers', ['headphones', 'earbuds', 'speaker', 'microphone', 'earphones', 'amplifier']],
-  ['8523', 'Discs, tapes, solid-state storage devices for recording', ['usb drive', 'memory card', 'sd card', 'flash drive', 'blank disc']],
+  ['8523', 'Discs, tapes, solid-state storage devices for recording', ['ssd', 'usb drive', 'memory card', 'sd card', 'flash drive', 'blank disc']],
   ['8528', 'Monitors and projectors; reception apparatus for television', ['monitor', 'tv', 'television', 'projector', 'display screen']],
   ['8544', 'Insulated wire, cable and other insulated electric conductors', ['cable', 'usb cable', 'charging cable', 'wire insulated', 'power cord']],
   ['9002', 'Lenses, prisms, mirrors mounted, being parts of instruments', ['camera lens', 'mounted lens', 'optical lens']],
   ['9013', 'Liquid crystal devices; lasers; other optical appliances', ['laser', 'lcd device', 'optical appliance']],
   ['9401', 'Seats (other than dental/medical), whether or not convertible into beds', ['chair', 'seat', 'sofa', 'office chair', 'stool', 'bench seat']],
-  ['9403', 'Other furniture and parts thereof', ['furniture', 'table', 'desk', 'cabinet', 'shelf', 'wardrobe', 'bookcase']],
-  ['9503', 'Tricycles, scooters, dolls, toys, puzzles', ['toy', 'doll', 'puzzle', 'toys', 'action figure', 'board game', 'building blocks']],
-  ['9504', 'Video game consoles and machines, table or parlour games', ['video game console', 'game console', 'playing cards', 'gaming console', 'arcade machine']],
+  ['9403', 'Other furniture and parts thereof', ['furniture', 'table', 'coffee table', 'desk', 'cabinet', 'shelf', 'wardrobe', 'bookcase']],
+  ['9503', 'Tricycles, scooters, dolls, toys, puzzles', ['toy', 'doll', 'puzzle', 'toys', 'action figure', 'building blocks']],
+  ['9504', 'Video game consoles and machines, table or parlour games', ['video game console', 'game console', 'playing cards', 'board game', 'gaming console', 'arcade machine']],
   ['9506', 'Articles for gymnastics, athletics, sports, outdoor games', ['sports equipment', 'yoga mat', 'dumbbell', 'tennis racket', 'football', 'exercise equipment']],
 ];
 
-// Precompute a token set per heading.
-const NORM = (s) => s.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+// Match complete words. "portable" must never match "table" or "wholesale" beer.
+function normalize(text) {
+  return text.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function forms(phrase) {
+  if (phrase.endsWith('s')) return /(?:shoes|phones|speakers|earbuds|boots|cards|trainers|sneakers)$/.test(phrase) ? [phrase, phrase.slice(0,-1)] : [phrase];
+  const plural = /[^aeiou]y$/.test(phrase) ? phrase.slice(0, -1) + 'ies'
+    : /(ch|sh|x)$/.test(phrase) ? phrase + 'es' : phrase + 's';
+  return [phrase, plural];
+}
+
 const INDEX = HEADINGS.map(([code, title, keywords]) => ({
-  code,
-  title,
-  keywords,
-  tokens: new Set([...NORM(title), ...keywords.flatMap(NORM)]),
-  phrases: keywords.map((k) => k.toLowerCase()),
+  code, title, terms: [...new Set(keywords.map(normalize))].flatMap(forms),
 }));
 
 export function classifyHs(query, limit = 5) {
-  const q = String(query || '').toLowerCase().trim();
-  if (!q) return { query, candidates: [], note: 'empty query' };
-  const qTokens = NORM(q);
-  const scored = INDEX.map((h) => {
-    let score = 0;
-    // Strong signal: a full keyword phrase appears in the query.
-    for (const p of h.phrases) if (q.includes(p)) score += 5 + p.split(' ').length;
-    // Token overlap.
-    for (const t of qTokens) if (h.tokens.has(t)) score += 1;
-    return { code: h.code, title: h.title, score };
-  }).filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit);
-
-  const top = scored[0]?.score ?? 0;
-  const confidence = top >= 6 ? 'high' : top >= 3 ? 'medium' : top > 0 ? 'low' : 'none';
-
+  const words = normalize(String(query || ''));
+  const subject = ' ' + words + ' ';
+  // Accessory descriptions can name the product they fit without being that product.
+  const excluded = /\b(?:sleeves?|cases?|covers?|holders?|parts? for|herbal tea|coffee (?:grinder|maker|machine|cup|mug)s?|tea (?:kettle|infuser)s?|chair mats?|desk lamps?)\b/.test(words.replace(/\b(?:long|short) sleeves?\b/g, ''));
+  const hits = [];
+  if (!excluded) {
+    for (const {code, title, terms} of INDEX) {
+      const matched = terms.filter(term => subject.includes(' ' + term + ' '));
+      if (!matched.length) continue;
+      const longest = matched.sort((a,b) => b.split(' ').length - a.split(' ').length)[0];
+      // A compound takes precedence over its constituent words.
+      if (code === '0901' && /\bcoffee tables?\b/.test(words)) continue;
+      if (code === '0902' && /\btea (tables?|towels?|pots?)\b/.test(words)) continue;
+      hits.push({ code, title, term: longest, score: 5 + longest.split(' ').length });
+    }
+  }
+  hits.sort((a,b) => b.score - a.score);
+  const ambiguous = hits.length > 1 || hits.some(h => /^64/.test(h.code));
   return {
     query,
-    candidates: scored.map((s) => ({
+    candidates: hits.slice(0, limit).map(s => ({
       hsHeading: s.code,
       chapter: s.code.slice(0, 2),
+      // Preserve the wire key for old clients. Labels are abbreviated.
       officialHeadingText: s.title,
+      headingSummary: s.title,
+      matchedPhrase: s.term,
       relativeScore: s.score,
     })),
-    confidence,
-    coverage:
-      'Curated subset of common HS-2022 headings. Absence of a candidate does NOT mean the goods are unclassifiable — it means this bundled set does not cover them.',
-    griNote:
-      'Ranking is lexical only. Legal classification follows the General Rules of Interpretation (GRI 1–6), Section/Chapter Notes, and the 6-digit subheading, which this triage does not resolve.',
-    disclaimer:
-      'Informational triage, not a customs ruling or legal advice. Confirm the final code with a licensed customs broker before filing.',
+    confidence: !hits.length ? 'none' : ambiguous ? 'low' : 'medium',
+    review: !hits.length ? 'No supported match. Describe the goods more precisely or consult a broker.'
+      : hits.some(h => /^64/.test(h.code)) ? 'Confirm upper and outer sole materials before selecting a footwear heading.'
+      : hits.length > 1 ? 'Multiple matches. Check whether the description combines different goods.'
+      : 'Check material, construction and intended use against the destination tariff.',
+    coverage: 'Curated subset of ' + INDEX.length + ' HS-2022 headings. A missing match can mean the list does not cover the goods or the wording is unfamiliar. Both text fields contain short summaries. Confidence reflects word matching only.',
+    griNote: 'Ranking is lexical only. Legal classification follows the General Rules of Interpretation (GRI 1–6), Section/Chapter Notes, and the 6-digit subheading, which this triage does not resolve.',
+    disclaimer: 'Informational triage, not a customs ruling or legal advice. Confirm the final code with a licensed customs broker before filing.',
   };
 }
