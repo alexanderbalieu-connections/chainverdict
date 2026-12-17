@@ -374,7 +374,13 @@ Before an agent buys: https://chainverdict.xyz/pulse/purchase-evidence.html
 Free local selected Base-USDC policy comparison plus a separate new dataset of sampled option fingerprints and x401 envelope counts. No purchase execution or credential verification; first day partial, no backfill.
 Existing Pulse feed/archive supply reusable bundles; read their live quotes. Cache within your own freshness policy.
 Original archive checker: https://pulse.chainverdict.xyz/evidence.html
-These generic ChainVerdict routes are maintained; they are not a demonstrated moat.
+## Compare two x402 providers before routing a batch
+GET https://pulse.chainverdict.xyz/v1/verdict?url=https%3A%2F%2Fchainverdict.xyz%2Fv1%2Fdata%2Fblock
+Replace url with each percent-encoded endpoint. Inspect the unpaid 402 quote before authorizing each request.
+Compare verdict.metrics.probes, firstProbeTs and lastProbeTs before comparing availability and latencyP95Ms. Review verdict.flags for payment changes. Sparse or disjoint samples are inconclusive. Prepayment observations cannot establish paid delivery.
+## Find candidate Harmonized System headings
+GET https://trade.chainverdict.xyz/v1/hs/classify?q=cotton%20t-shirt
+Replace q with the encoded product description. Confirm the heading against the applicable tariff before filing.
 TradeRails remains available in maintenance, with retirement under review: https://trade.chainverdict.xyz/retirement.json
 
 ## Input privacy
