@@ -1,3 +1,4 @@
+import { previewEmptyPost, blockPostPreview } from '../apps/traderails/lib/post-preview.js';
 import { paidCors } from "./lib/paid-cors.js";
 import { historyCache } from "./comparison-history.js";
 import { pulseWebsite } from "./pulse-website.js";
@@ -255,6 +256,7 @@ app.use((req, res, next) => {
 
 // Reject malformed request bodies before asking the buyer to sign.
 app.post("/v1/batch/validate", (req, res, next) => {
+  if (X402_ENABLED && previewEmptyPost(req, res)) return next();
   const items = req.body?.items;
   if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ error: "body.items (array) required, e.g. [{type:'iban',value:'...'}]" });
   if (items.length > 500) return res.status(400).json({ error: "max 500 items per batch" });
@@ -266,11 +268,13 @@ app.post("/v1/batch/validate", (req, res, next) => {
   next();
 });
 app.post("/v1/doc/html-to-markdown", (req, res, next) => {
+  if (X402_ENABLED && previewEmptyPost(req, res)) return next();
   const html = req.body?.html;
   if (typeof html !== "string") return res.status(400).json({ error: "body.html (string) required" });
   next();
 });
 app.post("/v1/doc/diff", (req, res, next) => {
+  if (X402_ENABLED && previewEmptyPost(req, res)) return next();
   const { a, b } = req.body || {};
   if (typeof a !== "string" || typeof b !== "string")
     return res.status(400).json({ error: "body.a and body.b (strings) required" });
@@ -299,6 +303,7 @@ if (X402_ENABLED) {
   console.log(`bazaar discovery declared on ${declared}/${Object.keys(routes).length} routes`);
   app.use(mirror402Body());
   app.use(paymentMiddleware(routes, resourceServer, undefined, undefined, true));
+  app.use(blockPostPreview);
   // Defense in depth if an SDK update ever passes an unsigned template through.
   app.use((req, res, next) => res.locals.templateQuote ? checkPaidPath(req, res, next) : next());
   mcpGate = paymentMiddleware({ "POST /mcp": { accepts: { scheme: "exact", price: PRICES["POST /mcp"], network: NETWORK, payTo: PAY_TO }, mimeType: "application/json" } },

@@ -35,6 +35,14 @@ test('real API launcher keeps both signing identities and unpaid gates separate'
     ['chainverdict.xyz','/v1/batch/validate'], ['chainverdict.xyz','/v1/doc/html-to-markdown'],
     ['chainverdict.xyz','/v1/doc/diff'], ['trade.chainverdict.xyz','/v1/gs1/decode'],
   ]) {
+    const preview = await request(host,url,'POST');
+    assert.equal(preview.status,402,url);
+    assert.equal(preview.headers['cache-control'],'no-store');
+    assert.match(preview.headers['x-chainverdict-discovery'], /quote-only/);
+    const offer = JSON.parse(preview.body);
+    assert.equal(offer.extensions.bazaar.info.input.method,'POST');
+    assert.deepEqual(offer,JSON.parse(Buffer.from(preview.headers['payment-required'],'base64')));
+    assert.equal((await request(host,url,'POST',{'x-payment':''})).status,400);
     const response = await request(host,url,'POST',{'payment-signature':'intentionally-invalid'});
     assert.equal(response.status,400);
     assert.equal(response.headers['payment-required'],undefined);

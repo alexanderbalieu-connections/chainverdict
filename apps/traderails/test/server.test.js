@@ -104,6 +104,25 @@ test('HS check stops unsupported payments and returns a signed result through th
   await new Promise(resolve=>server.once('listening',resolve));
   t.after(()=>server.close());
   const path = 'http://127.0.0.1:' + server.address().port + '/v1/hs/classify?q=';
+  const decode = new URL('/v1/gs1/decode',path);
+  const post = (body,headers={}) => fetch(decode,{method:'POST',headers:{'content-type':'application/json',...headers},body});
+  const price = await post('{}');
+  assert.equal(price.status,402);
+  const offerPreview = await price.json();
+  assert.equal(offerPreview.extensions.bazaar.info.input.method,'POST');
+  const retry = Buffer.from(JSON.stringify({x402Version:2,resource:offerPreview.resource,
+    accepted:offerPreview.accepts[0],payload:{signature:'synthetic',authorization:{from:payer}}})).toString('base64');
+  for (const key of ['payment-signature','x-payment']) {
+    for (const input of ['{}',undefined]) {
+      const bad = await post(input,{[key]:retry});
+      assert.equal(bad.status,400);
+      assert.ok(!bad.headers.has('payment-required') && !bad.headers.has('payment-response'));
+    }
+  }
+  for(const body of ['[]','{"data":""}','{"wrong":"123"}']) assert.equal((await post(body)).status,400);
+  assert.equal((await post('{"data":"(01)04006381333931"}')).status,402);
+  assert.equal(verified,0);
+  assert.equal(settled,0);
   const quote = await fetch(path+'cotton+t-shirt');
   assert.equal(quote.status,402);
   const offer = JSON.parse(Buffer.from(quote.headers.get('payment-required'),'base64').toString());

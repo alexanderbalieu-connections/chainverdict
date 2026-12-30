@@ -1,3 +1,4 @@
+import { previewEmptyPost, blockPostPreview } from './lib/post-preview.js';
 import { paidCors } from "./lib/paid-cors.js";
 import { settlementBuffer } from './lib/settlement-buffer.js';
 import { settlementEvidence } from './lib/settlement-evidence.js';
@@ -113,7 +114,7 @@ const ROUTE_TABLE = {
   'GET /v1/container/validate': { price: 'identifier', description: 'Validate an ISO 6346 shipping container number (owner, category, serial, check digit).' },
   'GET /v1/imo/validate':       { price: 'identifier', description: 'Validate an IMO ship identification number check digit.' },
   'GET /v1/gs1/decode':         { price: 'decode',     description: 'Decode a GS1 element string / GS1-128 / DataMatrix AI payload into structured fields (GTIN, batch, expiry, serial, weights) with per-AI validation. Accepts human "(01)...(17)..." or raw FNC1 form.' },
-  'POST /v1/gs1/decode':        { price: 'decode',     description: 'Decode a GS1 element string (POST body { data }).' },
+  'POST /v1/gs1/decode':        { price: 'decode',     description: 'Decode a GS1 element string. Supply JSON with a non-empty data string before signing. An empty request is a price preview only.' },
   'GET /v1/hs/classify':        { price: 'hs',         description: 'HS code classification for goods. Supply q before signing, e.g. ?q=running%20shoes. A bare URL is for discovery only. Signed four-digit suggestions with match reasons, not a customs ruling.' },
 };
 // ---- Bazaar discovery -----------------------------------------------------
@@ -191,6 +192,7 @@ function bzExt(route) {
   });
 
   if (!retired) app.post('/v1/gs1/decode', (req, res, next) => {
+    if (paidMode && previewEmptyPost(req, res)) return next();
     if (typeof req.body?.data !== 'string' || !req.body.data.trim()) {
       return res.status(400).json({ error: 'body.data (non-empty string) required' });
     }
@@ -225,6 +227,7 @@ function bzExt(route) {
     log(`bazaar discovery declared on ${declared}/${Object.keys(routes).length} routes`);
     app.use(mirror402Body());
     app.use(paymentMiddleware(routes, resourceServer, undefined, undefined, syncFacilitatorOnStart));
+    app.use(blockPostPreview);
     log(`paid mode: settling to ${payTo} on ${network}`);
   } else {
     log(retired ? 'RETIRED: payment middleware disabled' : 'FREE MODE: PAY_TO_ADDRESS not set — paid routes are open (dev/test only)');
