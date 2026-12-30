@@ -17,10 +17,20 @@ export function authenticatedRelay(req, key, now = Date.now(), host = 'chainverd
 }
 export function settlementBuffer({ secret = process.env.CDP_API_KEY_SECRET, host = 'chainverdict.xyz', capacity = 2000, now = () => new Date().toISOString() } = {}) {
   const key = deriveRelayKey(secret, host);
-  const startedAt = now(), records = [];
+  const startedAt = now(), records = [], failures = [];
   let dropped = 0, minute = 0, calls = 0;
   return {
     add(record) { records.push(record); if (records.length > capacity) { records.shift(); dropped++; } },
+    // Bounded, private diagnostics. Only SDK-observed failures cross the relay.
+    attempt(line) {
+      try {
+        const a = JSON.parse(line);
+        if (a.verify !== 'failed' && a.settle !== 'failed') return;
+        failures.push({ at: now(), stage: a.settle === 'failed' ? 'settlement' : 'verification',
+          route: a.route, reason: a.reason });
+        if (failures.length > 200) failures.shift();
+      } catch { /* never interrupt a checkout */ }
+    },
     install(app) {
       app.get(PATH, (req, res) => {
         res.set('Cache-Control', 'no-store');
@@ -29,7 +39,7 @@ export function settlementBuffer({ secret = process.env.CDP_API_KEY_SECRET, host
         if (req.method !== 'GET' || !authenticatedRelay(req, key, Date.now(), host)) {
           return res.status(++calls > 120 ? 429 : 404).end();
         }
-        return res.json({ schema: 'chainverdict.settlement-buffer.v1', startedAt, dropped, records });
+        return res.json({ schema: 'chainverdict.settlement-buffer.v1', startedAt, dropped, records, failures });
       });
     },
   };
