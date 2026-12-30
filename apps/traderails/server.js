@@ -161,6 +161,7 @@ function bzExt(route) {
   if (!retired) app.use(settlements.middleware);
   if (!retired) app.use(rejectPaidHead(Object.keys(ROUTE_TABLE)));
 
+  app.get('/.well-known/402index-verify.txt', (_req, res) => res.type('text/plain').send('f3770ffbdfd2b85e0ccb3ee6a382af9e6f51fbbda391e83f5edbe854d161adb7'));
   // Public provider challenge tied to the project mailbox.
   app.get('/.well-known/x402apis.txt', (_req, res) => res.type('text/plain').send('nGwtN77O07h-eJUhsw8nNf7AzE-X-Z5W'));
 

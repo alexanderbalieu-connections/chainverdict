@@ -39,7 +39,22 @@ test('real API launcher keeps both signing identities and unpaid gates separate'
     assert.equal(response.status,400);
     assert.equal(response.headers['payment-required'],undefined);
   }
-  for (const bad of [':address', '%3Aaddress', '%7Baddress%7D', '0x123']) assert.equal((await request('chainverdict.xyz','/v1/token/verdict/'+bad)).status,400);
+  const schema = JSON.parse((await request('chainverdict.xyz','/openapi.json')).body);
+  const templates = Object.keys(schema.paths).filter(path=>path.includes('{'));
+  assert.equal(templates.length,15);
+  for (const path of templates) {
+    const url = encodeURI(path);
+    const preview = await request('chainverdict.xyz',url);
+    assert.equal(preview.status,402,path);
+    assert.ok(preview.headers['payment-required']);
+    assert.match(preview.headers['x-chainverdict-discovery'], /quote-only/);
+    for (const key of ['payment-signature', 'x-payment']) {
+      const blocked = await request('chainverdict.xyz',url,'GET',{[key]:'intentionally-invalid'});
+      assert.equal(blocked.status,400);
+      assert.equal(blocked.headers['payment-required'],undefined);
+    }
+  }
+  for (const bad of [':address', '%3Aaddress', '%7Bwrong%7D', '%7Baddress%7D?x=1', '0x123']) assert.equal((await request('chainverdict.xyz','/v1/token/verdict/'+bad)).status,400);
   assert.equal((await request('evil.test','/.well-known/signing-key.json')).status,404);
   const old=pids.traderails;assert.ok(old);process.kill(old,'SIGKILL');
   await sleep(250);assert.equal((await request('chainverdict.xyz','/.well-known/signing-key.json')).status,200);

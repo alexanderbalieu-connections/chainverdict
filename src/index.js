@@ -230,12 +230,28 @@ const settlements = settlementEvidence({ service: 'chainverdict', logAttempt: co
 app.use(paidCors(Object.keys(PRICES).filter(route => route !== "POST /mcp")));
 app.use(settlements.middleware);
 app.use(rejectPaidHead(Object.keys(PRICES)));
-app.use(rejectInvalidPaidPath(BAZAAR_ROUTES));
-
 const batchValidators = new Map(Object.entries({
   iban: validateIBAN, vat: validateVAT, bic: validateBIC, lei: validateLEI, isin: validateISIN, gtin: validateGtin,
 }));
 const batchType = item => typeof item?.type === "string" ? item.type.toLowerCase() : "";
+
+// The exact OpenAPI path (braces included) can advertise a price without a value.
+// Never send a signed template to the SDK, even with an empty payment header.
+const checkPaidPath = rejectInvalidPaidPath(BAZAAR_ROUTES);
+const advertisedPaths = new Set(Object.keys(openapiSpec().paths).filter(path => path.includes('{')));
+app.use((req, res, next) => {
+  if (X402_ENABLED && req.method === 'GET' && !req.originalUrl.includes('?') &&
+      req.get('payment-signature') === undefined && req.get('x-payment') === undefined) {
+    const path = req.path.replace(/%7B/gi, '{').replace(/%7D/gi, '}');
+    if (advertisedPaths.has(path)) {
+      res.set('Cache-Control', 'no-store');
+      res.set('X-ChainVerdict-Discovery', 'quote-only; replace path parameter before signing');
+      res.locals.templateQuote = true;
+      return next();
+    }
+  }
+  return checkPaidPath(req, res, next);
+});
 
 // Reject malformed request bodies before asking the buyer to sign.
 app.post("/v1/batch/validate", (req, res, next) => {
@@ -283,6 +299,8 @@ if (X402_ENABLED) {
   console.log(`bazaar discovery declared on ${declared}/${Object.keys(routes).length} routes`);
   app.use(mirror402Body());
   app.use(paymentMiddleware(routes, resourceServer, undefined, undefined, true));
+  // Defense in depth if an SDK update ever passes an unsigned template through.
+  app.use((req, res, next) => res.locals.templateQuote ? checkPaidPath(req, res, next) : next());
   mcpGate = paymentMiddleware({ "POST /mcp": { accepts: { scheme: "exact", price: PRICES["POST /mcp"], network: NETWORK, payTo: PAY_TO }, mimeType: "application/json" } },
     resourceServer, undefined, undefined, false);
   console.log(`x402 enabled → payments to ${PAY_TO} on ${NETWORK} via ${USE_CDP ? "Coinbase CDP facilitator" : FACILITATOR_URL}`);
@@ -372,6 +390,7 @@ ${["/", "/compare", "/barcodes", "/traderails", "/service-information", "/pulse/
 // from every service. A public signing key is public by definition — without
 // this header the browser blocks the fetch and receipts from this service
 // silently appear unverifiable.
+app.get('/.well-known/402index-verify.txt', (_req, res) => res.type('text/plain').send('49dbd0133d6e76080a3b3131ab2ecdce5939f962eeb61ea93054e32edad585af'));
 // Public provider challenge tied to the project mailbox.
 app.get('/.well-known/x402apis.txt', (_req, res) => res.type('text/plain').send('K8WdLVSSRL5vzOnkTi4GyeXMgvUD_FMv'));
 app.get("/.well-known/signing-key.json", (_req, res) => {
@@ -420,6 +439,7 @@ The bare HS URL advertises terms only. Before signing, supply q with an English 
 TradeRails is active with no scheduled retirement. Lifecycle notice at https://trade.chainverdict.xyz/retirement.json
 
 ## Input privacy
+Literal OpenAPI paths with braces return price previews only. Replace parameters and request a new quote before signing. Signed placeholders are rejected without verification or settlement.
 Identifier GET routes put the submitted value in the URL. URLs can appear in browser history and intermediary logs. Do not send sensitive account details merely to try the service; prefer local validation when confidentiality is required.
 
 ## Paid endpoints (x402, USDC on Base)
@@ -576,7 +596,7 @@ app.get("/mcp", (_req, res) => res.status(405).json({
 }));
 
 function openapiSpec() {
-  const P = (name, desc, example) => [{ name, in: "path", required: true, description: desc, schema: { type: "string" }, example }];
+  const P = (name, desc, example) => [{ name, in: "path", required: true, description: desc, schema: { type: "string", example }, example }];
   const PARAMS = {
     "/v1/token/verdict/{address}": P("address", "ERC-20 token contract address on Base (0x-prefixed, 42 chars)", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"),
     "/v1/wallet/dossier/{address}": P("address", "Base address (EOA or contract)", "0xAe2634E709c454f2720C65A0b2F9ba168e431842"),
@@ -601,7 +621,7 @@ function openapiSpec() {
   };
   return {
     openapi: "3.0.3",
-    info: { "x-guidance": "Check Base tokens, wallets, gas and payments, or POST up to 500 identifiers to /v1/batch/validate for barcode duplicates and structural checks. Prices in USDC on Base. Inspect HTTP 402 before authorizing a retry.", title: "ChainVerdict API", version: "2.0.0", contact: { email: "contact@chainverdict.xyz" },
+    info: { "x-guidance": "Replace {parameters} with real values before requesting a payment signature. Literal OpenAPI paths offer price previews only. Check Base tokens, wallets, gas and payments, or POST up to 500 identifiers to /v1/batch/validate for barcode duplicates and structural checks. Prices in USDC on Base. Inspect HTTP 402 before authorizing a retry.", title: "ChainVerdict API", version: "2.0.0", contact: { email: "contact@chainverdict.xyz" },
       description: "Evidence-backed checks for autonomous agents before moving money or trusting a counterparty. Every paid response includes an _evidence object (checks performed, data sources, freshness, an ordinal assurance level, limitations, recommended action) and is Ed25519-signed. Methodology: /v1/methodology. Informational signals only - not regulated financial, legal or compliance advice. Billing is per call in USDC on Base (x402); unpaid requests receive HTTP 402 with payment requirements." },
     servers: [{ url: "https://chainverdict.xyz" }],
     paths: Object.fromEntries(Object.entries(PRICES).filter(([r]) => r !== "POST /mcp").map(([route, price]) => {

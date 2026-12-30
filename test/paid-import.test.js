@@ -35,6 +35,21 @@ test('paid import uses local facilitator only, attributes settled imports withou
     method:'POST', headers:{'content-type':'application/json',...headers},
     body:JSON.stringify({items:[{type:'gtin',value}]})
   });
+  // A directory may request a preview, but even a structurally valid retry must be
+  // rejected before a permissive local facilitator could authorize a placeholder.
+  const path = new URL('/v1/token/verdict/%7Baddress%7D',url);
+  const preview = await fetch(path);
+  assert.equal(preview.status,402);
+  const price = await preview.json();
+  const templated = {x402Version:2,resource:price.resource,accepted:price.accepts[0],
+    payload:{signature:'synthetic',authorization:{from:payer}}};
+  for (const key of ['payment-signature','x-payment']) {
+    const headers = {[key]:Buffer.from(JSON.stringify(templated)).toString('base64')};
+    const blocked = await fetch(path,{headers});
+    assert.equal(blocked.status,400);
+    assert.ok(!blocked.headers.has('payment-required') && !blocked.headers.has('payment-response'));
+  }
+  assert.ok(!calls.includes('/verify') && !calls.includes('/settle'));
   const item = '04006381333931';
   const quote = await send(item);
   assert.equal(quote.status,402);
