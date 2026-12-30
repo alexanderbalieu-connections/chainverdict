@@ -1,3 +1,4 @@
+import { outputFor } from '../../src/lib/offer-schema.js';
 import { previewEmptyPost, blockPostPreview } from './lib/post-preview.js';
 import { paidCors } from "./lib/paid-cors.js";
 import { settlementBuffer } from './lib/settlement-buffer.js';
@@ -108,38 +109,40 @@ export function createApp(config = {}) {
 // Discovery, charging and documentation derive from this one route table.
 const ROUTE_TABLE = {
   'GET /v1/gtin/validate':      { price: 'identifier', description: 'Validate a GTIN-8/12/13/14, UPC-A or EAN-13: check digit, format, GTIN-14 normalization, packaging indicator.' },
-  'GET /v1/gtin/checkdigit':    { price: 'identifier', description: 'Compute the GS1 check digit for a code body missing it.' },
+  'GET /v1/gtin/checkdigit':    { price: 'identifier', description: 'GTIN barcode check digit calculation for product catalogues. Returns the missing GS1 check digit for a numeric code body.' },
   'GET /v1/gtin/prefix':        { price: 'identifier', description: 'Resolve a GTIN/EAN prefix to its GS1 Member Organisation (not country of origin).' },
   'GET /v1/sscc/validate':      { price: 'identifier', description: 'Validate an SSCC-18 logistics-unit serial shipping container code.' },
   'GET /v1/container/validate': { price: 'identifier', description: 'Validate an ISO 6346 shipping container number (owner, category, serial, check digit).' },
-  'GET /v1/imo/validate':       { price: 'identifier', description: 'Validate an IMO ship identification number check digit.' },
-  'GET /v1/gs1/decode':         { price: 'decode',     description: 'Decode a GS1 element string / GS1-128 / DataMatrix AI payload into structured fields (GTIN, batch, expiry, serial, weights) with per-AI validation. Accepts human "(01)...(17)..." or raw FNC1 form.' },
-  'POST /v1/gs1/decode':        { price: 'decode',     description: 'Decode a GS1 element string. Supply JSON with a non-empty data string before signing. An empty request is a price preview only.' },
-  'GET /v1/hs/classify':        { price: 'hs',         description: 'HS code classification for goods. Supply q before signing, e.g. ?q=running%20shoes. A bare URL is for discovery only. Signed four-digit suggestions with match reasons, not a customs ruling.' },
+  'GET /v1/imo/validate':       { price: 'identifier', description: 'IMO vessel number validation for fleet and shipping records. Checks seven-digit ship numbers and reports the expected check digit. No registry or ownership lookup.' },
+  'GET /v1/gs1/decode':         { price: 'decode',     description: 'GS1 barcode decoder for GS1-128 and DataMatrix element strings. Extracts GTIN, batch, expiry and serial fields with per-field validation. GET accepts a data query parameter. POST accepts the same data in JSON at this URL.' },
+  'POST /v1/gs1/decode':        { price: 'decode',     description: 'GS1 barcode decoder for inventory imports. A JSON body with a non-empty data string returns parsed GTIN, batch, expiry and serial fields with validation errors. The value is required before signing. An empty request is a price preview only.' },
+  'GET /v1/hs/classify':        { price: 'hs',         description: 'HS code classification for goods and customs tariff research. The q parameter contains a goods description such as running shoes. Signed four-digit suggestions include match reasons. A goods description is required before signing. No duty rate or customs ruling.' },
 };
 // ---- Bazaar discovery -----------------------------------------------------
 // The CDP facilitator only catalogs a route that declares extensions.bazaar.
 // Each declaration carries a working example so an agent can call it correctly.
 const BZ = {
-  'GET /v1/gtin/validate':      { in: { code: '4006381333931' },  d: 'GTIN-8/12/13/14, UPC-A or EAN-13 to validate', out: { valid: true, format: 'EAN-13 (GTIN-13)' } },
-  'GET /v1/gtin/checkdigit':    { in: { body: '400638133393' },   k: 'body', d: 'GS1 key body without its check digit', out: { checkDigit: 1 } },
-  'GET /v1/gtin/prefix':        { in: { code: '4006381333931' },  d: 'GTIN or prefix to resolve to a GS1 Member Organisation', out: { memberOrganisation: 'GS1 Germany' } },
-  'GET /v1/sscc/validate':      { in: { code: '106141411928374657' }, d: 'SSCC-18 logistics unit code', out: { valid: true } },
-  'GET /v1/container/validate': { in: { code: 'CSQU3054383' },    d: 'ISO 6346 shipping container number', out: { valid: true, ownerCode: 'CSQ' } },
-  'GET /v1/imo/validate':       { in: { code: 'IMO 9074729' },    d: 'IMO ship identification number', out: { valid: true } },
-  'GET /v1/gs1/decode':         { in: { data: '(01)04006381333931(17)261231(10)LOT1' }, k: 'data', d: 'GS1 element string / GS1-128 payload', out: { valid: true, elements: [] } },
-  'POST /v1/gs1/decode':        { body: { data: '(01)04006381333931(17)261231(10)LOT1' }, out: { valid: true, elements: [] } },
+  'GET /v1/gtin/validate':      { in: { code: '4006381333931' },  d: 'GTIN-8/12/13/14, UPC-A or EAN-13 to validate', out: validateGtin('4006381333931') },
+  'GET /v1/gtin/checkdigit':    { in: { body: '400638133393' },   k: 'body', d: 'GS1 key body without its check digit', out: Object.freeze({body:'400638133393',checkDigit:computeGtinCheckDigit('400638133393')}) },
+  'GET /v1/gtin/prefix':        { in: { code: '4006381333931' },  d: 'GTIN or prefix to resolve to a GS1 Member Organisation', out: lookupPrefix('4006381333931') },
+  'GET /v1/sscc/validate':      { in: { code: '106141411928374657' }, d: 'SSCC-18 logistics unit code', out: validateSscc('106141411928374657') },
+  'GET /v1/container/validate': { in: { code: 'CSQU3054383' },    d: 'ISO 6346 shipping container number', out: validateContainer('CSQU3054383') },
+  'GET /v1/imo/validate':       { in: { code: 'IMO 9074729' },    d: 'IMO ship identification number', out: validateImo('IMO 9074729') },
+  'GET /v1/gs1/decode':         { in: { data: '(01)04006381333931(17)261231(10)LOT1' }, k: 'data', d: 'GS1 element string / GS1-128 payload', out: decodeGs1('(01)04006381333931(17)261231(10)LOT1') },
+  'POST /v1/gs1/decode':        { body: { data: '(01)04006381333931(17)261231(10)LOT1' }, out: decodeGs1('(01)04006381333931(17)261231(10)LOT1') },
   'GET /v1/hs/classify':        { in: { q: 'running shoes' },     k: 'q', d: 'Goods description to triage against HS-2022 headings', out: classifyHs('running shoes') },
 };
 function bzExt(route) {
   const m = BZ[route]; if (!m) return undefined;
   try {
-    if (m.body) return declareDiscoveryExtension({ bodyType: 'json', input: m.body, output: { example: m.out, schema: { type: 'object', additionalProperties: true } } });
+    if (m.body) return declareDiscoveryExtension({ bodyType: 'json', input: m.body,
+      inputSchema: { type:'object', required:['data'], properties:{data:{type:'string',minLength:1,description:'GS1 barcode element string'}} },
+      output: outputFor(m.out) });
     const key = m.k || Object.keys(m.in)[0];
     return declareDiscoveryExtension({
       input: m.in,
       inputSchema: { type: 'object', properties: { [key]: { type: 'string', description: m.d } }, required: [key] },
-      output: { example: m.out, schema: { type: 'object', additionalProperties: true } },
+      output: outputFor(m.out),
     });
   } catch (e) { console.error(`[traderails] bazaar declaration failed for ${route}:`, e.message); return undefined; }
 }
@@ -283,7 +286,8 @@ function bzExt(route) {
         const i = rk.indexOf(' ');
         const path = rk.slice(i + 1);
         const sample = BZ[rk]?.in;
-        return { path, price: prices[m.price], method: rk.slice(0, i),
+        return { path, price: prices[m.price], method: rk.slice(0, i), description: m.description,
+          ...(BZ[rk]?.body ? { exampleUrl: 'https://trade.chainverdict.xyz' + path, exampleBody: BZ[rk].body } : {}),
           ...(sample && rk.startsWith('GET ') ? { exampleUrl: 'https://trade.chainverdict.xyz' + path + '?' + new URLSearchParams(sample) } : {}) };
       }),
       network, payTo: retired ? null : payTo || null,

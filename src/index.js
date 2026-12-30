@@ -1,3 +1,5 @@
+import { catalog } from './catalog.js';
+import { outputFor } from './lib/offer-schema.js';
 import { previewEmptyPost, blockPostPreview } from '../apps/traderails/lib/post-preview.js';
 import { paidCors } from "./lib/paid-cors.js";
 import { shortlist } from "./shortlist.js";
@@ -66,7 +68,7 @@ app.use((req, res, next) => {
 // which sets the header, was readable. These are public documents with no
 // credentials and no side effects; there is nothing here to protect.
 const PUBLIC_DOCS = new Set([
-  "/", "/compare/history.json", "/compare/shortlist.json", "/openapi.json", "/llms.txt", "/health", "/robots.txt", "/sitemap.xml",
+  "/", "/catalog.json", "/compare/history.json", "/compare/shortlist.json", "/openapi.json", "/llms.txt", "/health", "/robots.txt", "/sitemap.xml",
   "/.well-known/x402", "/.well-known/x402.json", "/v1/methodology",
 ]);
 app.use((req, res, next) => {
@@ -125,8 +127,8 @@ const PRICES = {
 // Each entry gives the real path-parameter name, a working example value, and the
 // output shape so an agent can call the endpoint correctly without guessing.
 const BAZAAR_ROUTES = {
-  "GET /v1/token/verdict/*":     { p: "address", ex: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", d: "ERC-20 token contract address on Base", out: { verdict: "hold", score: 84 } },
-  "GET /v1/wallet/dossier/*":    { p: "address", ex: "0xAe2634E709c454f2720C65A0b2F9ba168e431842", d: "Base address (EOA or contract)", out: { type: "EOA", flags: [] } },
+  "GET /v1/token/verdict/*":     { p: "address", ex: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", d: "ERC-20 token contract address on Base", out: { verdict: "hold", score: 80 } },
+  "GET /v1/wallet/dossier/*":    { p: "address", ex: "0xAe2634E709c454f2720C65A0b2F9ba168e431842", d: "Base address (EOA or contract)", out: { type: "eoa", flags: [] } },
   "GET /v1/validate/iban/*":     { p: "iban",    ex: "DE89370400440532013000", d: "IBAN incl. country prefix", out: { valid: true } },
   "GET /v1/validate/vat/*":      { p: "vat",     ex: "DE123456789", d: "EU VAT number incl. country prefix", out: { valid: true } },
   "GET /v1/validate/bic/*":      { p: "bic",     ex: "DEUTDEFF", d: "BIC/SWIFT code, 8 or 11 chars", out: { valid: true } },
@@ -134,14 +136,14 @@ const BAZAAR_ROUTES = {
   "GET /v1/verify/token/*":      { p: "q",       ex: "USDC", d: "Token contract address or symbol", out: { canonical: true } },
   "GET /v1/validate/lei/*":      { p: "lei",     ex: "5299000J2N45DDNE4Y28", d: "20-character LEI (ISO 17442)", out: { valid: true } },
   "GET /v1/validate/isin/*":     { p: "isin",    ex: "US0378331005", d: "12-character ISIN (ISO 6166)", out: { valid: true } },
-  "GET /v1/security/email/*":    { p: "domain",  ex: "example.com", d: "Domain to check SPF/DMARC/DKIM", out: { spf: true } },
-  "GET /v1/security/tls/*":      { p: "domain",  ex: "example.com", d: "Hostname to probe over TLS", out: { valid: true } },
+  "GET /v1/security/email/*":    { p: "domain",  ex: "example.com", d: "Domain to check SPF/DMARC/DKIM", out: { checks: { spf: {present:true}, dmarc: {present:true} } } },
+  "GET /v1/security/tls/*":      { p: "domain",  ex: "example.com", d: "Hostname to probe over TLS", out: { tls_authorized: true, days_to_expiry: 34 } },
   "GET /v1/security/typosquat/*":{ p: "domain",  ex: "c0inbase.com", d: "Domain to analyse for brand impersonation", out: { suspicious: true } },
-  "GET /v1/data/supply/*":       { p: "addr",    ex: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", d: "ERC-20 contract address on Base", out: { total: "1000000" } },
-  "GET /v1/data/activity/*":     { p: "addr",    ex: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", d: "ERC-20 contract address on Base", out: { transfers: 42 } },
-  "GET /v1/data/portfolio/*":    { p: "addr",    ex: "0xAe2634E709c454f2720C65A0b2F9ba168e431842", d: "Base address to read balances for", out: { eth: "0.5" } },
-  "GET /v1/data/gas":            { out: { base_fee_gwei: 0.004 } },
-  "GET /v1/data/block":          { out: { blockNumber: 41234567 } },
+  "GET /v1/data/supply/*":       { p: "addr",    ex: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", d: "ERC-20 contract address on Base", out: { total_supply: "1000000" } },
+  "GET /v1/data/activity/*":     { p: "addr",    ex: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", d: "ERC-20 contract address on Base", out: { transfer_count: 42 } },
+  "GET /v1/data/portfolio/*":    { p: "addr",    ex: "0xAe2634E709c454f2720C65A0b2F9ba168e431842", d: "Base address to read balances for", out: { eth_balance: "0.5" } },
+  "GET /v1/data/gas":            { out: { chain: "base", block: 41234567, base_fee_gwei: 0.004 } },
+  "GET /v1/data/block":          { out: { number: 41234567 } },
   "POST /v1/doc/html-to-markdown": { body: { html: "<h1>Hello</h1>" }, out: { markdown: "# Hello" } },
   "POST /v1/doc/diff":           { body: { a: "line one", b: "line two" }, out: { identical: false } },
   "POST /v1/batch/validate":     { body: { items: [{ type: "gtin", value: "4006381333931" }] }, out: { summary: { total: 1, valid: 1, invalid: 0, errors: 0, gtin: { total: 1, uniqueValid: 1, duplicates: 0 } } } },
@@ -154,11 +156,11 @@ const BAZAAR_ROUTES = {
 // `d` fields above, which describe the path PARAMETER, not the route.
 const ROUTE_DESCRIPTIONS = {
   "GET /v1/token/verdict/*":
-    "Token safety check for an ERC-20 on Base: is this token a scam, a honeypot, or safe to hold? Examines ownership and mint authority, proxy upgradeability, liquidity and holder concentration, transfer-restriction patterns. Returns hold/caution/avoid with a score and the signals behind it. Heuristic static analysis, not a security audit — a proxy contract can change its implementation after this check.",
+    "Base ERC-20 token safety check. A contract address yields a heuristic verdict, score and reasons based on bytecode, ownership and token metadata. No trade simulation, scam guarantee or audit.",
   "GET /v1/wallet/dossier/*":
-    "Wallet risk profile for a Base address before you pay it or accept payment from it: EOA or contract, first and last seen, transaction and counterparty counts, contract-verification status, and any flags raised. Behavioural signals only — they describe activity, not intent.",
+    "Base wallet risk profile for a payer or recipient. Reports account type, ETH balance, transaction count, activity band and behavioural flags. Activity cannot verify identity or intent.",
   "GET /v1/verify/payment/*":
-    "Verify a Base transaction actually did what a counterparty says it did: confirmation depth, success or revert, value, token, sender and recipient. Use it to confirm an inbound payment before releasing goods or data.",
+    "Verify a payment on Base by transaction hash. Reports receipt status, confirmations and ERC-20 transfer details for reconciliation. An on-chain payment alone cannot establish delivery.",
   "GET /v1/verify/token/*":
     "Resolve a token symbol or contract address to the canonical Base contract, so an agent swapping or accepting 'USDC' gets the real one. Catches lookalike and impostor contracts sharing a symbol.",
   "GET /v1/validate/iban/*":
@@ -172,11 +174,11 @@ const ROUTE_DESCRIPTIONS = {
   "GET /v1/validate/isin/*":
     "Validate an ISIN against ISO 6166: country prefix, 9-character NSIN and Luhn check digit. Structural only; does not confirm the instrument exists or is tradeable.",
   "POST /v1/batch/validate":
-    "Check up to 500 identifiers per import. GTIN barcode check digits and duplicate detection across UPC, EAN and GTIN-14. Send type gtin and value as text. For vessel lists send type imo and a seven-digit ship number as text. Also supports IBAN, VAT, BIC, LEI and ISIN. Structural checks only.",
+    "Check up to 500 identifiers per import. GTIN barcode check digits and duplicate detection across UPC, EAN and GTIN-14. Vessel imports support duplicate detection and check digits for seven-digit IMO ship numbers. Each item has a type and text value. Also supports IBAN, VAT, BIC, LEI and ISIN. Structural checks only.",
   "GET /v1/security/email/*":
-    "Email-authentication posture for a domain: SPF record and policy, DMARC policy and alignment, DKIM selector presence. Use it to judge whether mail claiming to be from a counterparty can be trusted. Live DNS.",
+    "Email SPF and DMARC checks for a domain using live DNS. Optional DKIM selector lookup. Records alone cannot verify the sender of a particular message.",
   "GET /v1/security/tls/*":
-    "Live TLS probe of a hostname: certificate validity and expiry, issuer, chain completeness, protocol and cipher. Confirms an endpoint you are about to send data to is actually serving a valid certificate right now.",
+    "TLS certificate check for a hostname. Reports certificate issuer, expiry, authorization status and protocol at the time of the check.",
   "GET /v1/security/typosquat/*":
     "Analyse a domain for brand impersonation: homoglyph substitution, character insertion and omission, TLD swaps and known-brand proximity. Returns a suspicion verdict with the specific patterns matched. Heuristic — a match is a reason to check, not proof of intent.",
   "POST /v1/doc/html-to-markdown":
@@ -190,7 +192,7 @@ const ROUTE_DESCRIPTIONS = {
   "GET /v1/data/supply/*":
     "Total and circulating supply for an ERC-20 on Base, read live from chain with decimals applied and the block height returned.",
   "GET /v1/data/gas":
-    "Base gas price oracle. Current block and base fee, recent range and p10/p50/p90 tips with L2 execution estimates in ETH for 21000, 50000 and 100000 gas when available. Excludes L1 data fees.",
+    "Base gas price and fee estimates for transaction planning. Current block and base fee, recent range and priority fee estimates when available. L2 execution only. L1 data fees are excluded.",
   "GET /v1/data/block":
     "Latest Base block: number, timestamp and hash. The cheapest call on the service — useful as a liveness and connectivity check.",
 };
@@ -207,18 +209,23 @@ function bazaarExtensionFor(route) {
       return declareDiscoveryExtension({
         bodyType: "json",
         input: meta.body,
-        output: { example: meta.out, schema: { type: "object", additionalProperties: true } },
+        inputSchema: { type: 'object', required: Object.keys(meta.body),
+          properties: Object.fromEntries(Object.keys(meta.body).map(k => [k, k === 'items' ?
+            { type: 'array', minItems: 1, maxItems: 500, items: { type:'object', required:['type','value'],
+              properties:{ type:{ type:'string', description:'Supported identifiers include '+[...batchValidators.keys()].join(', ') }, value:{type:'string'} } } } :
+            { type:'string' }])) },
+        output: outputFor(meta.out),
       });
     }
     if (meta.p) {
       return declareDiscoveryExtension({
         pathParams: { [meta.p]: meta.ex },
         pathParamsSchema: { type: "object", properties: { [meta.p]: { type: "string", description: meta.d } }, required: [meta.p] },
-        output: { example: meta.out, schema: { type: "object", additionalProperties: true } },
+        output: outputFor(meta.out),
       });
     }
     return declareDiscoveryExtension({
-      output: { example: meta.out, schema: { type: "object", additionalProperties: true } },
+      output: outputFor(meta.out),
     });
   } catch (e) {
     console.error(`bazaar declaration failed for ${route}:`, e.message);
@@ -237,15 +244,25 @@ const batchValidators = new Map(Object.entries({
 }));
 const batchType = item => typeof item?.type === "string" ? item.type.toLowerCase() : "";
 
-// The exact OpenAPI path (braces included) can advertise a price without a value.
+// Both the OpenAPI and Bazaar route spellings can advertise a price without a value.
 // Never send a signed template to the SDK, even with an empty payment header.
 const checkPaidPath = rejectInvalidPaidPath(BAZAAR_ROUTES);
-const advertisedPaths = new Set(Object.keys(openapiSpec().paths).filter(path => path.includes('{')));
+const advertisedPaths = new Map();
+const specPaths = Object.keys(openapiSpec().paths);
+for (const [route,meta] of Object.entries(BAZAAR_ROUTES)) {
+  if (!meta.p) continue;
+  const prefix = route.slice(4,-1);
+  const example = 'https://chainverdict.xyz' + prefix + encodeURIComponent(meta.ex);
+  const openapi = specPaths.find(p => p.startsWith(prefix+'{'));
+  if (openapi) advertisedPaths.set(openapi, example);
+  advertisedPaths.set(bazaarRouteKey(route).slice(4), example);
+}
 app.use((req, res, next) => {
   if (X402_ENABLED && req.method === 'GET' && !req.originalUrl.includes('?') &&
       req.get('payment-signature') === undefined && req.get('x-payment') === undefined) {
-    const path = req.path.replace(/%7B/gi, '{').replace(/%7D/gi, '}');
+    const path = req.path.replace(/%7B/gi, '{').replace(/%7D/gi, '}').replace(/%3A/gi, ':');
     if (advertisedPaths.has(path)) {
+      res.set('Link', '<'+advertisedPaths.get(path)+'>; rel="example"');
       res.set('Cache-Control', 'no-store');
       res.set('X-ChainVerdict-Discovery', 'quote-only; replace path parameter before signing');
       res.locals.templateQuote = true;
@@ -354,6 +371,7 @@ app.get("/", (req, res) => {
   res.json({
   service: "ChainVerdict",
   homepage: "https://chainverdict.xyz",
+  catalog: "https://chainverdict.xyz/catalog.json",
   compare: "https://chainverdict.xyz/compare",
   dailyShortlist: "https://chainverdict.xyz/compare/shortlist.json",
   barcodes: "https://chainverdict.xyz/barcodes",
@@ -379,6 +397,9 @@ app.get("/", (req, res) => {
   health: "/health"
   });
 });
+const publicCatalog = catalog(PRICES, BAZAAR_ROUTES);
+app.get("/catalog.json", (_req, res) => res.json(publicCatalog));
+app.get("/find.js", (_req, res) => res.sendFile("find.js", { root: __dir }));
 app.get("/brand.css", (_req, res) => res.sendFile("brand.css", { root: __dir }));
 app.get("/service-information", (_req, res) => res.sendFile("service-information.html", { root: __dir }));
 app.get("/health", (_req, res) => res.json({ ok: true, ts: Date.now(), methodologyVersion: METHODOLOGY_VERSION }));
@@ -427,6 +448,8 @@ app.get("/.well-known/portfolio.json", (_req, res) =>
 
 app.get("/llms.txt", (_req, res) => res.type("text/plain").send(
 `# ChainVerdict
+> All three services with methods, prices and unsigned request examples: https://chainverdict.xyz/catalog.json
+> GS1 barcode decoding supports both GET with a data query and POST with a JSON data field at https://trade.chainverdict.xyz/v1/gs1/decode.
 > Evidence-backed checks an autonomous agent runs before a proposed payment.
 > Profile a recipient address, verify a token is canonical, confirm a payment settled,
 > validate an IBAN/VAT/BIC/LEI/ISIN, or check a domain's email/TLS posture — in one call, with no account.
@@ -513,6 +536,7 @@ app.get("/.well-known/x402", (_req, res) => res.json({
 app.get("/.well-known/x402.json", (_req, res) => res.json({
   x402Version: 2,
   name: "ChainVerdict",
+  catalog: "https://chainverdict.xyz/catalog.json",
   description: "Pay-per-call verdict APIs for autonomous agents on Base.",
   url: "https://chainverdict.xyz",
   network: NETWORK,
@@ -522,7 +546,7 @@ app.get("/.well-known/x402.json", (_req, res) => res.json({
     const [method, path] = route.split(" ");
     const meta = BAZAAR_ROUTES[route];
     const examplePath = meta?.p ? path.replace("*", encodeURIComponent(meta.ex)) : path;
-    return { method, path, price, discoverable: true, exampleUrl: `https://chainverdict.xyz${examplePath}`, ...(meta?.body ? { exampleBody: meta.body } : {}) };
+    return { method, path, price, description: ROUTE_DESCRIPTIONS[route], discoverable: true, exampleUrl: `https://chainverdict.xyz${examplePath}`, ...(meta?.body ? { exampleBody: meta.body } : {}) };
   }),
   openapi: "https://chainverdict.xyz/openapi.json",
   contact: "https://chainverdict.xyz"

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ChainVerdict | API reliability and HS code lookup</title><meta name="description" content="Free tools for inspecting API payment requests, plus paid checks on Base."><link rel="stylesheet" href="/brand.css"></head>
+<title>ChainVerdict | API reliability and HS code lookup</title><meta name="description" content="Free tools for inspecting API payment requests, plus paid checks on Base."><link rel="stylesheet" href="/brand.css"><script type="module" src="/find.js"></script></head>
 <body class="cv-page"><a class="cv-skip" href="#main">Skip to content</a>
 <div class="cv-nav"><a class="cv-wordmark" href="https://chainverdict.xyz/">ChainVerdict</a>
 <nav aria-label="Main navigation"><a href="#rates">Services &amp; prices</a><a href="#tools">Free tools</a><a href="/pulse/status.html">Status</a></nav></div>
@@ -25,7 +25,12 @@
 <a href="https://trade.chainverdict.xyz/openapi.json">TradeRails API reference</a></details></article>
 </section>
 <section id="developers"><h2 id="rates">Services &amp; prices</h2>
-<p id="portfolio">Pay per call in USDC on Base. The API returns the current quote before payment.</p>
+<p id="portfolio">Pay per call in USDC on Base. The API returns the current quote before payment. <a href="/catalog.json">All request examples (JSON)</a></p>
+<div id="task-find" hidden>
+<label for="task-query">Find a call by task or service</label>
+<input id="task-query" type="search" placeholder="Try HS code, GS1, IBAN or API uptime" maxlength="96" autocomplete="off">
+<p id="task-count" role="status"></p><div id="task-results"></div>
+</div>
 <div class="cv-grid cv-catalog-grid"><article id="chainverdict-prices" class="cv-catalog">
 <h3>ChainVerdict</h3>
 <p>Check Base tokens, wallets and payments, or validate financial identifiers.</p>
@@ -34,7 +39,7 @@
 <div class="table-wrap" role="region" aria-label="ChainVerdict API calls and prices" tabindex="0"><table>
     <tr><th scope="col">API call</th><th scope="col">What it returns</th><th scope="col">USDC</th></tr>
     <tr><td class="route">GET /v1/token/verdict/{addr}</td><td>Token checks on Base: selected contract capabilities, ownership and metadata. Heuristic output; not a security audit.</td><td class="price">0.01</td></tr>
-    <tr><td class="route">GET /v1/wallet/dossier/{addr}</td><td>Wallet profile — EOA/contract, balance, activity band, behavioural flags, as-of block.</td><td class="price">0.01</td></tr>
+    <tr><td class="route">GET /v1/wallet/dossier/{address}</td><td>Wallet profile — EOA/contract, balance, activity band, behavioural flags, as-of block.</td><td class="price">0.01</td></tr>
     <tr><td class="route">GET /v1/data/gas</td><td>Compare the Base fee with recent blocks. Estimate L2 execution costs at three priority levels when available. Excludes L1 data fees.</td><td class="price">0.002</td></tr>
     <tr><td class="route">GET /v1/data/activity/{token}</td><td>Recent transfer count, volume, and unique wallet activity for a token on Base — observed activity, not proof of liquidity or demand.</td><td class="price">0.005</td></tr>
     <tr><td class="route">GET /v1/data/supply/{token}</td><td>Total, circulating and burned supply with burn percentage — computed live from the chain.</td><td class="price">0.003</td></tr>
@@ -43,8 +48,8 @@
     <tr><td class="route">GET /v1/security/email/{domain}</td><td>Email-spoofing posture: live SPF / DMARC / DKIM record check. Is this counterparty's domain protected against impersonation?</td><td class="price">0.01</td></tr>
     <tr><td class="route">GET /v1/security/tls/{domain}</td><td>Live TLS certificate check — validity, issuer, expiry countdown. Reports certificate details; does not establish that an endpoint is trustworthy.</td><td class="price">0.01</td></tr>
     <tr><td class="route">GET /v1/security/typosquat/{domain}</td><td>Brand look-alike / homoglyph structural analysis — flags c0inbase, b1nance, metamask-support and similar phishing patterns.</td><td class="price">0.005</td></tr>
-    <tr><td class="route">GET /v1/verify/payment/{txhash}</td><td>On-chain settlement verification on Base — decoded ERC-20 transfers, amounts, counterparties, confirmations.</td><td class="price">0.02</td></tr>
-    <tr><td class="route">GET /v1/verify/token/{addr|symbol}</td><td>Canonical token check on Base (USDC, EURC, WETH, cbBTC, USDT) — anti-phishing for stablecoin payments.</td><td class="price">0.005</td></tr>
+    <tr><td class="route">GET /v1/verify/payment/{tx}</td><td>On-chain settlement verification on Base — decoded ERC-20 transfers, amounts, counterparties, confirmations.</td><td class="price">0.02</td></tr>
+    <tr><td class="route">GET /v1/verify/token/{q}</td><td>Canonical token check on Base (USDC, EURC, WETH, cbBTC, USDT) — anti-phishing for stablecoin payments.</td><td class="price">0.005</td></tr>
     <tr><td class="route">GET /v1/validate/lei/{lei}</td><td>ISO 17442 LEI checksum validation — entity identifiers used in EMIR/MiFID reporting.</td><td class="price">0.002</td></tr>
     <tr><td class="route">GET /v1/validate/isin/{isin}</td><td>ISO 6166 ISIN checksum validation for securities identifiers.</td><td class="price">0.001</td></tr>
     <tr><td class="route">GET /v1/validate/iban/{iban}</td><td>IBAN mod-97 checksum + per-country length rules, normalized BBAN.</td><td class="price">0.001</td></tr>
@@ -69,7 +74,7 @@
 <tr><td>GET /v1/container/validate?code=</td><td>ISO 6346 shipping container number — owner, category, serial, check digit.</td><td>0.004</td></tr>
 <tr><td>GET /v1/imo/validate?code=</td><td>IMO ship identification number check digit. <a href="/vessels">Checking a list?</a></td><td>0.004</td></tr>
 <tr><td>GET /v1/gs1/decode?data=</td><td>Decode a GS1 element string / GS1-128 (GTIN, batch, expiry, serial, weight). Human <code>(01)…(17)…</code> or raw FNC1.</td><td>0.006</td></tr>
-<tr><td>POST /v1/gs1/decode</td><td>Decode a GS1 element string from a JSON request body.</td><td>0.006</td></tr>
+<tr><td>POST /v1/gs1/decode</td><td>Decode a GS1 barcode from a JSON body such as <code>{"data":"(01)04006381333931"}</code>.</td><td>0.006</td></tr>
 <tr><td>GET /v1/hs/classify?q=</td><td>HS-code triage: candidate headings, summaries and matching phrases. <em>Informational, not a customs ruling.</em></td><td>0.05</td></tr></table></div>
 </details>
 </article>

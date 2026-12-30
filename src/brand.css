@@ -119,3 +119,8 @@ body.cv-page, body.cv-tool {
   border:1px solid var(--cv-muted); border-radius:.4rem; padding:.75rem;
   font:1rem/1.5 ui-monospace, monospace; resize:vertical;
 }
+
+#developers .cv-catalog-grid[hidden] { display:none; }
+#task-find input { box-sizing:border-box; width:100%; padding:.75rem; background:white; color:inherit; border:1px solid var(--cv-muted); border-radius:.4rem; font:inherit; margin:.4rem 0; }
+#task-count:empty { display:none; }
+#task-results :is(summary,code,pre) { white-space:pre-wrap; overflow-wrap:anywhere; }

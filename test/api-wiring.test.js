@@ -41,6 +41,10 @@ test('real API launcher keeps both signing identities and unpaid gates separate'
     assert.match(preview.headers['x-chainverdict-discovery'], /quote-only/);
     const offer = JSON.parse(preview.body);
     assert.equal(offer.extensions.bazaar.info.input.method,'POST');
+    const ext = offer.extensions.bazaar;
+    assert.deepEqual(ext.schema.properties.input.properties.body.required,Object.keys(ext.info.input.body));
+    assert.ok(Object.keys(ext.schema.properties.output.properties.example.properties).length>0);
+    assert.ok(preview.headers['payment-required'].length<8000);
     assert.deepEqual(offer,JSON.parse(Buffer.from(preview.headers['payment-required'],'base64')));
     assert.equal((await request(host,url,'POST',{'x-payment':''})).status,400);
     const response = await request(host,url,'POST',{'payment-signature':'intentionally-invalid'});
@@ -62,7 +66,32 @@ test('real API launcher keeps both signing identities and unpaid gates separate'
       assert.equal(blocked.headers['payment-required'],undefined);
     }
   }
-  for (const bad of [':address', '%3Aaddress', '%7Bwrong%7D', '%7Baddress%7D?x=1', '0x123']) assert.equal((await request('chainverdict.xyz','/v1/token/verdict/'+bad)).status,400);
+  // Exercise the exact route strings emitted by Bazaar, including the escaped legacy spelling.
+  const entries = JSON.parse((await request('chainverdict.xyz','/.well-known/x402.json')).body).resources;
+  const paths = entries.filter(e => e.path.includes('*'));
+  assert.equal(paths.length, 15);
+  for (const e of paths) {
+    const real = await request('chainverdict.xyz', new URL(e.exampleUrl).pathname);
+    const input = JSON.parse(real.body).extensions.bazaar.info.input;
+    const param = Object.keys(input.pathParams)[0];
+    for (const p of [':'+param,'%3A'+param]) {
+      const url = e.path.replace('*',p);
+      const q = await request('chainverdict.xyz',url);
+      assert.equal(q.status,402,url);
+      assert.equal(q.headers.link, '<'+e.exampleUrl+'>; rel="example"');
+      assert.match(q.headers['x-chainverdict-discovery'], /quote-only/);
+      assert.equal(q.headers['cache-control'],'no-store');
+      for (const key of ['payment-signature','x-payment']) {
+        for (const value of ['','fake']) {
+          const denied=await request('chainverdict.xyz',url,'GET',{[key]:value});
+          assert.equal(denied.status,400,url);
+          assert.equal(denied.headers['payment-required'],undefined);
+          assert.equal(denied.headers['payment-response'],undefined);
+        }
+      }
+    }
+  }
+  for (const bad of [':wrong', '%3Aaddress?x=1', '%7Bwrong%7D', '%7Baddress%7D?x=1', '0x123']) assert.equal((await request('chainverdict.xyz','/v1/token/verdict/'+bad)).status,400);
   assert.equal((await request('evil.test','/.well-known/signing-key.json')).status,404);
   const old=pids.traderails;assert.ok(old);process.kill(old,'SIGKILL');
   await sleep(250);assert.equal((await request('chainverdict.xyz','/.well-known/signing-key.json')).status,200);
