@@ -71,4 +71,28 @@ test('paid import uses local facilitator only, attributes settled imports withou
   assert.equal(records[0].outcome,'settled_response_finished');
   assert.equal(records[0].product,'barcode_import');
   assert.ok(!JSON.stringify(logs).includes(item));
+  const ship = value=>({type:'imo',value});
+  const sendList = (items,auth={})=>fetch(url,{method:'POST',headers:{'content-type':'application/json',...auth},body:JSON.stringify({items})});
+  for (const value of [9074729,'90747290',null,'','IMO 3',{},'I-M-O9074729']) {
+    assert.equal((await sendList([ship(value)],headers)).status,400);
+  }
+  assert.equal((await sendList(Array(501).fill(ship('9074729')),headers)).status,400);
+  assert.equal(calls.filter(s=>s==='/settle').length,1);
+  assert.equal(calls.filter(s=>s==='/verify').length,1);
+  const ships = [' IMO 9074729 ', '9074729','9074728','9074728'].map(ship);
+  assert.equal((await sendList(ships)).status,402);
+  const response = await sendList(ships,headers);
+  assert.equal(response.status,200);
+  assert.ok(response.headers.has('payment-response') && response.headers.has('x-signature'));
+  const out=await response.json();
+  assert.deepEqual(out.summary.imo,{total:4,uniqueValid:1,duplicates:1});
+  assert.equal(out.results[1].duplicateOf,0);
+  assert.equal(out.results[3].duplicateOf,undefined);
+  assert.equal(out.results[2].detail.expectedCheckDigit,9);
+  const m=await (await sendList([ship('9074729'),{type:'gtin',value:item}],headers)).json();
+  assert.equal(m.summary.imo.uniqueValid,1);
+  assert.equal(m.summary.gtin.uniqueValid,1);
+  const names=logs.filter(l=>l.includes('chainverdict.settlement.v1')).map(l=>JSON.parse(l).product);
+  assert.deepEqual(names,['barcode_import','vessel_import','mixed_import']);
+  assert.ok(!JSON.stringify(logs).includes('9074729'));
 });

@@ -17,6 +17,18 @@
 <p id="state" role="status">Checking recent Pulse records…</p>
 <noscript>Enable JavaScript or <a href="/compare/history.json">get the public data</a>.</noscript>
 <div id="controls" hidden>
+<section aria-labelledby="daily">
+<h2 id="daily">Before your next batch</h2>
+<p>Choose a task to see how often each API returned a readable offer yesterday. A drop of 10 percentage points or more from recent days is a reason to check again.</p>
+<label for="task">Task</label><select id="task"></select>
+<div class="table-wrap" role="region" aria-label="Daily offer changes" tabindex="0">
+<table><caption id="asof"></caption><thead><tr><th scope="col">GET endpoint</th><th scope="col">Yesterday</th><th scope="col">Earlier days</th><th scope="col">Signal</th></tr></thead><tbody id="changes"></tbody></table>
+</div>
+<p class="cv-links"><a href="/compare/shortlist.json">Daily JSON for agents</a><a href="#buy">Fresh check prices</a></p>
+<details><summary>When to investigate</summary><p>We compare yesterday with the combined observations from at least three of the previous five days. Each day needs 30 or more probes. Missing days stay unknown. These selected providers can require different inputs and return different results. A steady offer rate can still be low.</p>
+<p>For a recurring job, check the free report first. Consider a fresh 0.03 USDC verdict only when the possible loss warrants it. Check the actual request and price before using a fallback. These observations cannot tell you whether an API delivered after payment.</p></details>
+</section>
+<h2>Compare any two paths</h2>
 <div class="cv-links"><button id="sample" type="button">Try two search APIs</button><button id="clear" type="button">Clear both</button></div>
 <div class="cv-grid cv-catalog-grid">
 <article><label for="filterA">Find API A</label><input id="filterA" type="search" placeholder="Search by domain or path" maxlength="160" autocomplete="off">

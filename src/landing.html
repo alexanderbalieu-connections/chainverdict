@@ -13,7 +13,7 @@
 <section class="cv-grid" aria-label="Featured checks">
 <article><h2>Pulse Verdict</h2><p>0.03 USDC per call</p>
 <p>Get a fresh check for one API, with recent response times and payment flags. Start with a free comparison of past offers. Neither check confirms paid delivery.</p>
-<a href="/compare">Compare two providers</a><details><summary>When to buy a verdict</summary><p>Request a verdict for each URL. Check the sample sizes and dates first. If either has little history, keep collecting evidence. Otherwise compare availability and 95th percentile response time. Review payment changes before switching.</p>
+<a href="/compare#daily">See daily offer changes</a> · <a href="/compare">Compare two providers</a><details><summary>When to buy a verdict</summary><p>Request a verdict for each URL. Check the sample sizes and dates first. If either has little history, keep collecting evidence. Otherwise compare availability and 95th percentile response time. Review payment changes before switching.</p>
 <p>Two verdicts cost 0.06 USDC at the listed price. Save the results and refresh when you reconsider a provider.</p>
 <a href="https://pulse.chainverdict.xyz/openapi.json">Pulse API reference</a></details></article>
 <article><h2>Barcode imports</h2><p>0.10 USDC per batch</p>
@@ -51,7 +51,7 @@
     <tr><td class="route">GET /v1/validate/vat/{vat}</td><td>EU VAT format for 27 registries + deterministic checksums (DE, IT, LU, PL, SI).</td><td class="price">0.001</td></tr>
     <tr><td class="route">GET /v1/validate/bic/{bic}</td><td>BIC/SWIFT structure check, decomposed bank / country / location / branch.</td><td class="price">0.001</td></tr>
     <tr><td class="route">POST /v1/doc/html-to-markdown</td><td>Clean Markdown from raw HTML.</td><td class="price">0.002</td></tr>
-    <tr><td class="route">POST /v1/batch/validate</td><td>Check up to 500 identifiers. <a href="/barcodes">GTIN check digits and duplicates</a>, plus IBAN, VAT, BIC, LEI and ISIN.</td><td class="price">0.10</td></tr>
+    <tr><td class="route">POST /v1/batch/validate</td><td>Check up to 500 identifiers. <a href="/barcodes">GTIN check digits and duplicates</a>, <a href="/vessels">IMO vessel lists</a>, IBAN, VAT, BIC, LEI and ISIN.</td><td class="price">0.10</td></tr>
     <tr><td class="route">POST /v1/doc/diff</td><td>Structured diff — lines, words, or chars — with change hunks.</td><td class="price">0.002</td></tr>
   </table></div>
 </details>
@@ -67,7 +67,7 @@
 <tr><td>GET /v1/gtin/prefix?code=</td><td>GS1 Member Organisation for a prefix. <em>(Numbering org — not country of origin.)</em></td><td>0.004</td></tr>
 <tr><td>GET /v1/sscc/validate?code=</td><td>SSCC-18 logistics-unit serial shipping container code.</td><td>0.004</td></tr>
 <tr><td>GET /v1/container/validate?code=</td><td>ISO 6346 shipping container number — owner, category, serial, check digit.</td><td>0.004</td></tr>
-<tr><td>GET /v1/imo/validate?code=</td><td>IMO ship identification number check digit.</td><td>0.004</td></tr>
+<tr><td>GET /v1/imo/validate?code=</td><td>IMO ship identification number check digit. <a href="/vessels">Checking a list?</a></td><td>0.004</td></tr>
 <tr><td>GET /v1/gs1/decode?data=</td><td>Decode a GS1 element string / GS1-128 (GTIN, batch, expiry, serial, weight). Human <code>(01)…(17)…</code> or raw FNC1.</td><td>0.006</td></tr>
 <tr><td>POST /v1/gs1/decode</td><td>Decode a GS1 element string from a JSON request body.</td><td>0.006</td></tr>
 <tr><td>GET /v1/hs/classify?q=</td><td>HS-code triage: candidate headings, summaries and matching phrases. <em>Informational, not a customs ruling.</em></td><td>0.05</td></tr></table></div>

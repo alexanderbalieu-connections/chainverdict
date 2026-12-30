@@ -1,5 +1,6 @@
 import { previewEmptyPost, blockPostPreview } from '../apps/traderails/lib/post-preview.js';
 import { paidCors } from "./lib/paid-cors.js";
+import { shortlist } from "./shortlist.js";
 import { historyCache } from "./comparison-history.js";
 import { pulseWebsite } from "./pulse-website.js";
 import { settlementBuffer } from './lib/settlement-buffer.js';
@@ -15,7 +16,7 @@ import { HTTPFacilitatorClient } from "@x402/core/server";
 import { createFacilitatorConfig } from "@coinbase/x402";
 import { declareDiscoveryExtension } from "@x402/extensions/bazaar";
 import { paidOperation } from './lib/paid-operation.js';
-import { validateGtin } from "../apps/traderails/src/identifiers.js";
+import { validateGtin, validateImo } from "../apps/traderails/src/identifiers.js";
 import { validateIBAN, validateVAT, validateBIC } from "./lib/validators.js";
 import { tokenVerdict, walletDossier } from "./lib/chain.js";
 import { handleMcpRequest, isPaidMcpCall } from "./mcp-http.js";
@@ -65,7 +66,7 @@ app.use((req, res, next) => {
 // which sets the header, was readable. These are public documents with no
 // credentials and no side effects; there is nothing here to protect.
 const PUBLIC_DOCS = new Set([
-  "/", "/compare/history.json", "/openapi.json", "/llms.txt", "/health", "/robots.txt", "/sitemap.xml",
+  "/", "/compare/history.json", "/compare/shortlist.json", "/openapi.json", "/llms.txt", "/health", "/robots.txt", "/sitemap.xml",
   "/.well-known/x402", "/.well-known/x402.json", "/v1/methodology",
 ]);
 app.use((req, res, next) => {
@@ -171,7 +172,7 @@ const ROUTE_DESCRIPTIONS = {
   "GET /v1/validate/isin/*":
     "Validate an ISIN against ISO 6166: country prefix, 9-character NSIN and Luhn check digit. Structural only; does not confirm the instrument exists or is tradeable.",
   "POST /v1/batch/validate":
-    "Check up to 500 identifiers per import. GTIN barcode check digits and duplicate detection across UPC, EAN and GTIN-14. Send type gtin and value as text. Also supports IBAN, VAT, BIC, LEI and ISIN. Structural checks only.",
+    "Check up to 500 identifiers per import. GTIN barcode check digits and duplicate detection across UPC, EAN and GTIN-14. Send type gtin and value as text. For vessel lists send type imo and a seven-digit ship number as text. Also supports IBAN, VAT, BIC, LEI and ISIN. Structural checks only.",
   "GET /v1/security/email/*":
     "Email-authentication posture for a domain: SPF record and policy, DMARC policy and alignment, DKIM selector presence. Use it to judge whether mail claiming to be from a counterparty can be trusted. Live DNS.",
   "GET /v1/security/tls/*":
@@ -232,7 +233,7 @@ app.use(paidCors(Object.keys(PRICES).filter(route => route !== "POST /mcp")));
 app.use(settlements.middleware);
 app.use(rejectPaidHead(Object.keys(PRICES)));
 const batchValidators = new Map(Object.entries({
-  iban: validateIBAN, vat: validateVAT, bic: validateBIC, lei: validateLEI, isin: validateISIN, gtin: validateGtin,
+  iban: validateIBAN, vat: validateVAT, bic: validateBIC, lei: validateLEI, isin: validateISIN, gtin: validateGtin, imo: raw => validateImo(raw.trim()),
 }));
 const batchType = item => typeof item?.type === "string" ? item.type.toLowerCase() : "";
 
@@ -262,6 +263,11 @@ app.post("/v1/batch/validate", (req, res, next) => {
   if (items.length > 500) return res.status(400).json({ error: "max 500 items per batch" });
   if (!items.some(item => batchValidators.has(batchType(item))))
     return res.status(400).json({ error: "No supported identifiers", supported: [...batchValidators.keys()] });
+  const badImo = items.findIndex(item => batchType(item) === "imo" &&
+    (typeof item.value !== "string" || item.value.length > 64 ||
+     !/^(?:IMO)?\d{7}$/i.test(item.value.trim().replace(/[\s-]/g, "")) ||
+     !/^(?:IMO)?[\s\d-]+$/i.test(item.value.trim())));
+  if (badImo !== -1) return res.status(400).json({ error: "Send each seven-digit ship number as text, optionally prefixed IMO. Other formats are unsupported.", index: badImo });
   const bad = items.findIndex(item => batchType(item) === "gtin" &&
     (typeof item.value !== "string" || !item.value.trim() || item.value.length > 64));
   if (bad !== -1) return res.status(400).json({ error: "Send each GTIN as text (1–64 characters). Preserve leading zeros.", index: bad });
@@ -316,6 +322,16 @@ if (X402_ENABLED) {
 // ---- Free discovery endpoints (agents & humans) ----
 app.use(pulseWebsite);
 const recentHistory = historyCache();
+app.get("/shortlist.js", (_req, res) => res.sendFile("shortlist.js", { root: __dir }));
+app.get("/compare/shortlist.json", async (_req, res) => {
+  try {
+    const data = await recentHistory();
+    if (data.today !== new Date().toISOString().slice(0,10)) throw Error('UTC rollover');
+    res.set('Cache-Control','public, max-age=60, must-revalidate').json(shortlist(data));
+  } catch {
+    res.set('Retry-After','60').status(503).json({error:'Recent checked observations unavailable'});
+  }
+});
 app.get("/compare", (_req, res) => res.sendFile("compare.html", { root: __dir }));
 app.get("/pulse-watch.mjs", (_req, res) => res.download(join(__dir, "../scripts/pulse-watch.mjs"), "pulse-watch.mjs"));
 app.get("/compare.js", (_req, res) => res.sendFile("compare.js", { root: __dir }));
@@ -328,6 +344,7 @@ app.get("/compare/history.json", async (_req, res) => {
     res.set("Retry-After", "60").status(503).json({error: "No checked recent data available"});
   }
 });
+app.get("/vessels", (_req, res) => res.sendFile("vessels.html", { root: __dir }));
 app.get("/barcodes", (_req, res) => res.sendFile("barcodes.html", { root: __dir }));
 app.get("/barcodes.js", (_req, res) => res.sendFile("barcodes.js", { root: __dir }));
 app.get("/traderails", (_req, res) => res.sendFile("traderails.html", { root: __dir }));
@@ -338,7 +355,9 @@ app.get("/", (req, res) => {
   service: "ChainVerdict",
   homepage: "https://chainverdict.xyz",
   compare: "https://chainverdict.xyz/compare",
+  dailyShortlist: "https://chainverdict.xyz/compare/shortlist.json",
   barcodes: "https://chainverdict.xyz/barcodes",
+  vesselImports: "https://chainverdict.xyz/vessels",
   purchaseEvidence: "https://chainverdict.xyz/pulse/purchase-evidence.html",
   description: "Repeatable checks on tokens, wallets, payments, identifiers and domains for software using crypto payments. Each result explains the sources, freshness and limitations. Observations do not establish trustworthiness, safety or successful delivery.",
   payment: { protocol: "x402", network: NETWORK, currency: "USDC" },
@@ -387,7 +406,7 @@ Sitemap: https://chainverdict.xyz/sitemap.xml
 app.get("/sitemap.xml", (_req, res) => res.type("application/xml").send(
 `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${["/", "/compare", "/barcodes", "/traderails", "/service-information", "/pulse/", "/pulse/evidence.html", "/pulse/inspector.html", "/pulse/purchase-evidence.html", "/pulse/status.html", "/pulse/verify.html", "/pulse/collection-method.html", "/pulse/comparison.html", "/pulse/evidence-example.html", "/llms.txt", "/openapi.json", "/.well-known/x402.json", "/v1/methodology"]
+${["/", "/compare", "/barcodes", "/vessels", "/traderails", "/service-information", "/pulse/", "/pulse/evidence.html", "/pulse/inspector.html", "/pulse/purchase-evidence.html", "/pulse/status.html", "/pulse/verify.html", "/pulse/collection-method.html", "/pulse/comparison.html", "/pulse/evidence-example.html", "/llms.txt", "/openapi.json", "/.well-known/x402.json", "/v1/methodology"]
   .map((u) => `  <url><loc>https://chainverdict.xyz${u}</loc></url>`).join("\n")}
 </urlset>
 `));
@@ -431,6 +450,7 @@ Free local selected Base-USDC policy comparison plus a separate new dataset of s
 Existing Pulse feed/archive supply reusable bundles; read their live quotes. Cache within your own freshness policy.
 Original archive checker: https://pulse.chainverdict.xyz/evidence.html
 ## Compare two x402 providers before routing a batch
+Free daily GET https://chainverdict.xyz/compare/shortlist.json for web search, Base gas and weather forecast APIs. Require a current asOfUTC. Inspect groups[].providers[].signal, latest and baseline. An offer_rate_fell flag calls for a review before the next batch. Never switch or pay on this flag alone. A verdictQuote link requests a separate 0.03 USDC Pulse offer. No samples means unknown.
 Free comparison https://chainverdict.xyz/compare and JSON https://chainverdict.xyz/compare/history.json
 Join days[].rows by exact url on shared dates only. p = unpaid probes, v = parsable offers, l = daily mean milliseconds, self = same operator as Pulse. Missing samples are unknown. GET-only probes can miss POST or parameterised routes. Inspect skipped days. Record hashes are checked against Pulse roots, not independently authenticated.
 For a local watchlist diff, see https://chainverdict.xyz/compare#buy and https://chainverdict.xyz/pulse-watch.mjs (no wallet or network needed for the script).
@@ -458,7 +478,8 @@ Identifier GET routes put the submitted value in the URL. URLs can appear in bro
 - GET https://chainverdict.xyz/v1/security/email/{domain} — SPF/DMARC/DKIM email-spoofing posture, ${PRICE("GET /v1/security/email/*")}
 - GET https://chainverdict.xyz/v1/security/tls/{domain} — live TLS certificate validity/expiry check, ${PRICE("GET /v1/security/tls/*")}
 - GET https://chainverdict.xyz/v1/security/typosquat/{domain} — brand look-alike/homoglyph structural check, ${PRICE("GET /v1/security/typosquat/*")}
-- POST https://chainverdict.xyz/v1/batch/validate — batch-validate up to 500 GTIN/IBAN/VAT/BIC/LEI/ISIN items, ${PRICE("POST /v1/batch/validate")} per file of up to 500 rows. POST JSON {"items":[{"type":"gtin","value":"4006381333931"}]}. Preserve leading zeros. Each duplicateOf is the zero-based index of the first matching valid GTIN in this request. Check digits and duplicates only, no registry lookup. https://chainverdict.xyz/barcodes
+- POST https://chainverdict.xyz/v1/batch/validate — batch-validate up to 500 GTIN/IMO/IBAN/VAT/BIC/LEI/ISIN items, ${PRICE("POST /v1/batch/validate")} per file of up to 500 rows. POST JSON {"items":[{"type":"gtin","value":"4006381333931"}]}. Preserve leading zeros. Each duplicateOf is the zero-based index of the first matching valid GTIN in this request. Check digits and duplicates only, no registry lookup. https://chainverdict.xyz/barcodes
+  For vessel lists, send {"items":[{"type":"imo","value":"IMO 9074729"},{"type":"imo","value":"9074729"}]}. Check results[].valid and duplicateOf (zero-based), summary.imo and detail.normalized. Seven-digit checksum only. No vessel identity or registration check. https://chainverdict.xyz/vessels
 - GET https://chainverdict.xyz/v1/verify/payment/{txhash} — on-chain ERC-20 settlement verification on Base, ${PRICE("GET /v1/verify/payment/*")}
 - GET https://chainverdict.xyz/v1/verify/token/{addressOrSymbol} — canonical token verification on Base, ${PRICE("GET /v1/verify/token/*")}
 - GET https://chainverdict.xyz/v1/validate/lei/{lei} — ISO 17442 LEI validation, ${PRICE("GET /v1/validate/lei/*")}
@@ -535,27 +556,32 @@ app.get("/v1/validate/isin/:isin", (req, res) => res.json(enrich("isin", validat
 // ---- Paid: batch validation (up to 500 items) ----
 app.post("/v1/batch/validate", (req, res) => {
   const items = req.body?.items;
-  const firstSeen = new Map();
-  let gtins = 0, duplicates = 0;
+  // Keep the first row index for each valid code within its own namespace.
+  const groups = new Map();
   const results = items.map((item, index) => {
     const type = batchType(item);
     const validate = batchValidators.get(type);
     if (!validate) return { index, type: item?.type ?? null, error: "unknown_type", supported: [...batchValidators.keys()] };
     const detail = validate(item.value);
     const row = { index, type: item.type, value: item.value, valid: detail.valid, detail };
-    if (type === "gtin") {
-      gtins++;
+    if (type === "gtin" || type === "imo") {
+      if (!groups.has(type)) groups.set(type, { first: new Map(), total: 0, duplicates: 0 });
+      const group = groups.get(type);
+      group.total++;
       if (detail.valid) {
-        if (firstSeen.has(detail.gtin14)) {
-          row.duplicateOf = firstSeen.get(detail.gtin14);
-          duplicates++;
-        } else firstSeen.set(detail.gtin14, index);
+        const key = type === "imo" ? detail.normalized : detail.gtin14;
+        if (group.first.has(key)) {
+          row.duplicateOf = group.first.get(key);
+          group.duplicates++;
+        } else group.first.set(key, index);
       }
     }
     return row;
   });
   const summary = { total: items.length, valid: results.filter(r => r.valid).length, invalid: results.filter(r => r.valid === false).length, errors: results.filter(r => r.error).length };
-  if (gtins) summary.gtin = { total: gtins, uniqueValid: firstSeen.size, duplicates };
+  for (const [type, group] of groups) {
+    summary[type] = { total: group.total, uniqueValid: group.first.size, duplicates: group.duplicates };
+  }
   res.json({ summary, results });
 });
 

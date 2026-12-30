@@ -111,6 +111,7 @@ body.cv-page, body.cv-tool {
 .cv-compare caption { text-align:left; font-weight:650; padding-block:.6rem; }
 .cv-compare td:last-child { white-space: normal; }
 .cv-compare table { font-variant-numeric:tabular-nums; }
+#changes th { overflow-wrap:anywhere; min-width:10rem; white-space:normal; }
 .cv-compare pre { overflow:auto; }
 
 .cv-compare textarea {

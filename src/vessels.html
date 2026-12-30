@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check a list of IMO ship numbers | ChainVerdict</title>
+<meta name="description" content="Prepare up to 500 vessel numbers for one signed x402 check. Flag incorrect check digits and duplicate IMO numbers before importing a vessel list.">
+<link rel="canonical" href="https://chainverdict.xyz/vessels"><link rel="stylesheet" href="/brand.css">
+<script defer src="/barcodes.js"></script></head>
+<body class="cv-page"><a class="cv-skip" href="#main">Skip to content</a>
+<div class="cv-nav"><a class="cv-wordmark" href="/">ChainVerdict</a>
+<nav aria-label="Main navigation"><a href="/#rates">Services &amp; prices</a><a href="/traderails">TradeRails</a><a href="/openapi.json">API reference</a></nav></div>
+<main id="main" class="cv-content cv-compare" tabindex="-1">
+<section class="cv-hero"><p class="cv-kicker">Vessel imports · 0.10 USDC per batch</p>
+<h1>Check a vessel list before import.</h1>
+<p>Find mistyped check digits and duplicate IMO ship numbers in one signed report. At 26 to 500 rows, a batch costs less than checking every row individually.</p>
+<p id="guide">Paste one seven-digit number per line. This page prepares the request locally for free. It never submits your list or accesses a wallet.</p>
+<label for="codes">IMO numbers</label>
+<textarea spellcheck="false" autocomplete="off" id="codes" data-type="imo" aria-describedby="guide" rows="5">IMO 9074729
+9074729
+9074728</textarea>
+<p id="price" role="status"></p><button id="save" type="button" disabled>Download request JSON</button>
+<noscript>Enable JavaScript to prepare the file or use the API example below.</noscript>
+</section>
+<section><h2>Run a check</h2><p>Send the JSON with an x402 client to <code>POST https://chainverdict.xyz/v1/batch/validate</code>. Inspect the payment offer before authorizing a retry on Base.</p>
+<pre tabindex="0"><code>{"items":[{"type":"imo","value":"IMO 9074729"},
+          {"type":"imo","value":"9074729"},
+          {"type":"imo","value":"9074728"}]}</code></pre>
+<table><caption>How to read this sample</caption><thead><tr><th>Index</th><th>Result</th><th>What to do</th></tr></thead>
+<tbody><tr><td>0</td><td>Valid check digit</td><td>Keep the normalized number</td></tr>
+<tr><td>1</td><td>Same number as index 0</td><td>Review the duplicate</td></tr>
+<tr><td>2</td><td>Expected 9, received 8</td><td>Check the source document</td></tr></tbody></table>
+<p>Read <code>summary.imo</code> and check for <code>duplicateOf</code> even when it is zero. Compare valid <code>detail.normalized</code> values across files yourself. Duplicate numbers can be legitimate on different voyages.</p>
+<p>For one number, use <code>GET https://trade.chainverdict.xyz/v1/imo/validate?code=9074729</code> at 0.004 USDC. Both checks cover the seven-digit format and checksum only. They cannot establish registration, ownership, sanctions status or a vessel’s identity.</p>
+<a href="/service-information">Service information</a></section></main></body></html>

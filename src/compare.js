@@ -1,3 +1,5 @@
+import { shortlist } from './shortlist.js';
+
 export function compare(data, left, right) {
   if (!left || !right || left === right) return null;
   const rows = data.days.map(({day, root, rows}) => ({
@@ -89,6 +91,36 @@ function mount(data) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 5000);
   };
+  const daily = shortlist(data);
+  const signals = {insufficient_history:'Too few samples',offer_rate_fell:'Offer rate fell',
+    no_readable_offers:'No readable offers',no_drop_flag:'No drop flagged'};
+  el('asof').textContent = 'Readable offers / probes · ' + daily.observedDay + ' UTC';
+  const displayRate = r => r?.probes ? (100*r.offers/r.probes).toFixed(1)+'% ('+r.offers+'/'+r.probes+')' : 'Unknown';
+  for (const [i,group] of daily.groups.entries()) el('task').add(new Option(group.task,String(i)));
+  function drawTask() {
+    el('changes').replaceChildren();
+    const group = daily.groups[Number(el('task').value)];
+    for (const item of group.providers) {
+      const row = el('changes').insertRow();
+      const title = document.createElement('th');
+      title.scope='row';
+      title.textContent=item.url.slice(8);
+      row.append(title);
+      row.insertCell().textContent=displayRate(item.latest);
+      row.insertCell().textContent=displayRate(item.baseline);
+      const signal=row.insertCell();
+      signal.textContent=signals[item.signal];
+      if (item.verdictQuote) {
+        const link=document.createElement('a');
+        link.href=item.verdictQuote;
+        link.textContent='Verdict quote';
+        link.setAttribute('aria-label','Verdict quote for '+item.url.slice(8));
+        signal.append(document.createElement('br'),link);
+      }
+    }
+  }
+  el('task').onchange=drawTask;
+  drawTask();
   const supported = sample.every(url => all.has(url));
   el('sample').hidden = !supported;
   el('sample').onclick = () => reset(sample);
