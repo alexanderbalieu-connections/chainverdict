@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+
+test('paid import uses local facilitator only, attributes settled imports without item values', async t => {
+  const payer = '0x' + 'a'.repeat(40);
+  const calls = [], logs = [];
+  const facilitator = http.createServer(async (req, res) => {
+    for await (const _ of req) {} // discard the mock payload
+    calls.push(req.url);
+    const results = {
+      '/supported': {kinds:[{x402Version:2,scheme:'exact',network:'eip155:8453'}],extensions:[],signers:{}},
+      '/verify': {isValid:true,payer},
+      '/settle': {success:true,transaction:'0x'+'b'.repeat(64),network:'eip155:8453',payer},
+    };
+    res.setHeader('content-type','application/json');
+    res.end(JSON.stringify(results[req.url] ?? {}));
+  });
+  const start = async server => {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    return 'http://127.0.0.1:' + server.address().port;
+  };
+  delete process.env.CDP_API_KEY_ID;
+  delete process.env.CDP_API_KEY_SECRET;
+  delete process.env.SIGNING_KEY_PKCS8_B64;
+  Object.assign(process.env, {
+    X402_ENABLED: 'true', CV_NO_LISTEN: '1', X402_NETWORK: 'base',
+    PAY_TO_ADDRESS: '0x'+'8'.repeat(40), FACILITATOR_URL: await start(facilitator)
+  });
+  t.mock.method(console,'log',line => logs.push(String(line)));
+  const {app} = await import('../src/index.js');
+  const url = await start(http.createServer(app)) + '/v1/batch/validate';
+  const send = (value, headers = {}) => fetch(url, {
+    method:'POST', headers:{'content-type':'application/json',...headers},
+    body:JSON.stringify({items:[{type:'gtin',value}]})
+  });
+  const item = '04006381333931';
+  const quote = await send(item);
+  assert.equal(quote.status,402);
+  const offer = await quote.json();
+  assert.equal(offer.accepts[0].amount,'100000');
+  const payment = {x402Version:2,resource:offer.resource,accepted:offer.accepts[0],
+    payload:{signature:'synthetic',authorization:{from:payer}}};
+  const headers = {'payment-signature':Buffer.from(JSON.stringify(payment)).toString('base64')};
+  assert.equal((await send(4006381333931,headers)).status,400);
+  assert.ok(!calls.includes('/verify') && !calls.includes('/settle'));
+  const paid = await send(item,headers);
+  assert.equal(paid.status,200);
+  assert.ok(paid.headers.has('payment-response'));
+  assert.ok(paid.headers.has('x-signature'));
+  assert.equal((await paid.json()).summary.gtin.uniqueValid,1);
+  assert.deepEqual(calls.filter(c=>c!=='/supported'),['/verify','/settle']);
+  const records = logs.filter(l => l.includes('chainverdict.settlement.v1')).map(l=>JSON.parse(l));
+  assert.equal(records.length,1);
+  assert.equal(records[0].outcome,'settled_response_finished');
+  assert.equal(records[0].product,'barcode_import');
+  assert.ok(!JSON.stringify(logs).includes(item));
+});

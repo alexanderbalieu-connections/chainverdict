@@ -31,6 +31,8 @@ export function settlementEvidence({ service, routeKeys, onRecord = () => {}, lo
         responseFinished: ctx.finished === 'finish',
         outcome: ctx.finished === 'finish' && ctx.status >= 200 && ctx.status < 300
           ? 'settled_response_finished' : 'settled_response_failed_or_aborted' };
+      // Only a fixed product label. Never record item values, row counts or free-form input.
+      if (ctx.gtinBatch) record.product = 'barcode_import';
       try { onRecord(record); } catch { /* Keep stdout recovery independent. */ }
       log(JSON.stringify(record));
     } catch { /* Evidence must never interrupt payment or delivery. */ }
@@ -40,6 +42,10 @@ export function settlementEvidence({ service, routeKeys, onRecord = () => {}, lo
       const route = routes.find(r => req.method === r.method && r.pattern.test(req.path));
       if (!route) return next();
       const ctx = { route: route.key };
+      if (route.key === 'POST /v1/batch/validate' && Array.isArray(req.body?.items) &&
+          req.body.items.length <= 500 && req.body.items.some(it => typeof it?.type === 'string' && it.type.toLowerCase() === 'gtin')) {
+        ctx.gtinBatch = true;
+      }
       const paymentHeader = req.headers?.['payment-signature'] ? 'v2'
         : req.headers?.['x-payment'] ? 'legacy' : null;
       let completed = false;
