@@ -77,3 +77,16 @@ test('directory metadata matches TradeRails prices and shows usable inputs',asyn
     for (const p of op.parameters??[]) if(p.required) assert.ok(p.example);
   }
 });
+
+test('discovery identifies the trade task, input mode and icon', async () => {
+  const {srv, base} = await boot();
+  try {
+    const {paths} = await get(base, '/openapi.json');
+    assert.match(paths['/v1/hs/classify'].get.summary, /HS code classification.*four-digit suggestions/);
+    assert.match(paths['/v1/gs1/decode'].post.summary, /JSON body/);
+    assert.match(paths['/v1/gs1/decode'].get.summary, /query string/);
+    const icon = await fetch(base + '/favicon.ico', {redirect: 'error'});
+    assert.equal(icon.status, 200);
+    assert.match(icon.headers.get('content-type'), /^image[/]/);
+  } finally { srv.close(); }
+});

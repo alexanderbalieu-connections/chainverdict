@@ -36,6 +36,14 @@ const tasks = [
   ["GET /v1/feed","Bulk x402 API monitoring feed","0.15","https://pulse.chainverdict.xyz/v1/feed"],
   ["GET /v1/archive/full","Historical API observations and archive commitments","0.50","https://pulse.chainverdict.xyz/v1/archive/full"],
 ];
+// Some agent directories only return the OpenAPI summary and price.
+const taskNames = new Map(tasks.map(([key, task]) => [key, task]));
+export function operationTitle(route) {
+  const title = taskNames.get(route);
+  if (!title) throw new Error('Missing catalogue title for ' + route);
+  return title;
+}
+
 export function catalog(prices, examples) {
   const resources = tasks.map(([key, task, price, url, body]) => {
     const [method, path] = key.split(' ');

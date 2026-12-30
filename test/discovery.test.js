@@ -36,6 +36,11 @@ test('every priced route is in the OpenAPI spec, and the spec names a server', a
     const disc = await (await fetch(base + '/.well-known/x402.json')).json();
     const oa = await (await fetch(base + '/openapi.json')).json();
     const documented = new Set(Object.keys(oa.paths || {}).map(norm));
+    const catalogue = await (await fetch(base + '/catalog.json')).json();
+    const summaries = Object.values(oa.paths).flatMap(methods => Object.values(methods).map(op => op.summary));
+    for (const item of catalogue.resources.filter(row => row.service === 'ChainVerdict')) {
+      assert.ok(summaries.some(s => s.startsWith(item.task + ' (') && s.includes('$' + item.priceUSDC + ' USDC')));
+    }
     for (const r of disc.resources)
       assert.ok(documented.has(norm(r.path)), `${r.path} is sold but absent from openapi.json`);
     assert.ok(Array.isArray(oa.servers) && oa.servers.length,

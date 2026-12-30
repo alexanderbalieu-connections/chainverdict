@@ -22,6 +22,7 @@ import {
   validateGtin, computeGtinCheckDigit, validateSscc, validateContainer, validateImo,
 } from './src/identifiers.js';
 import { lookupPrefix, decodeGs1 } from './src/gs1.js';
+import { operationTitle } from '../../src/catalog.js';
 import { paidOperation } from '../../src/lib/paid-operation.js';
 import { mirror402Body } from '../../src/lib/mirror-402.js';
 import { classifyHs } from './src/hs.js';
@@ -53,6 +54,7 @@ export function createApp(config = {}) {
   settlementRecords.install(app);
   app.set('trust proxy', true); // Render terminates TLS at its proxy; without this req.protocol is 'http' and CDP rejects the bazaar declaration
   app.disable('x-powered-by');
+  app.get('/favicon.ico', (_req, res) => res.sendFile('favicon.ico', {root: path.join(__dirname, '../../src')}));
   app.use(express.json({ limit: '64kb' }));
 
   // CORS on the public documents. A discovery document a browser cannot read is
@@ -328,6 +330,7 @@ Pure public-spec math (GS1 General Specifications, ISO 6346, IMO): deterministic
       const [method, path] = route.split(' ');
       const op = document.paths[path][method.toLowerCase()];
       Object.assign(op, paidOperation(route, prices[meta.price]));
+      op.summary = operationTitle(route) + (path === '/v1/hs/classify' ? ' (four-digit suggestions)' : '') + ' (' + prices[meta.price] + ' USDC via x402)';
       op.description ??= meta.description;
       op.responses[402] ??= { description: 'Payment required (x402 v2)' };
       for (const param of op.parameters ?? []) {

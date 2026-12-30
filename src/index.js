@@ -1,5 +1,5 @@
 import { distribution, skillRoutes, indexes } from './distribution.js';
-import { catalog } from './catalog.js';
+import { catalog, operationTitle } from './catalog.js';
 import { outputFor } from './lib/offer-schema.js';
 import { previewEmptyPost, blockPostPreview } from '../apps/traderails/lib/post-preview.js';
 import { paidCors } from "./lib/paid-cors.js";
@@ -702,7 +702,7 @@ function openapiSpec() {
       const op = {
         ...paidOperation(route, price),
         description: ROUTE_DESCRIPTIONS[route] || BAZAAR_ROUTES[route]?.d,
-        summary: `${path} — ${price} USDC per call via x402`,
+        summary: `${operationTitle(route)} (${price} USDC via x402)`,
         parameters: PARAMS[oaPath] || [{ name: "format", in: "query", required: false, description: "Response format (json)", schema: { type: "string", enum: ["json"], default: "json" }, example: "json" }],
         responses: { 200: { description: "JSON result", content: { "application/json": { schema: { type: "object", additionalProperties: true } } } }, 400: { description: "Malformed path input or unresolved placeholder; rejected before payment" }, 402: { description: "Payment required (x402 v2)" } }
       };
