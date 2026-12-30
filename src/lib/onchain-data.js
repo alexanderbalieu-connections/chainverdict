@@ -16,29 +16,48 @@ const DEAD = ["0x0000000000000000000000000000000000000000","0x000000000000000000
 
 // ---- Gas oracle: current Base gas conditions, agent-friendly ----
 export async function gasOracle() {
-  const [block, feeHistory] = await Promise.all([
-    client.getBlock(),
-    client.getFeeHistory({ blockCount: 5, rewardPercentiles: [10, 50, 90] }).catch(() => null)
-  ]);
-  const base = block.baseFeePerGas ?? 0n;
-  const gwei = (v) => Number(formatUnits(v, 9));
-  let priority = { p10: null, p50: null, p90: null };
-  if (feeHistory?.reward?.length) {
-    const last = feeHistory.reward[feeHistory.reward.length - 1];
-    priority = { p10: gwei(last[0]), p50: gwei(last[1]), p90: gwei(last[2]) };
-  }
-  const suggested = base + (feeHistory?.reward?.at(-1)?.[1] ?? 1000000n); // base + median tip
-  // Rough cost of a simple ERC-20 transfer (~50k gas) in USD, assuming ETH price is unknown → give in ETH.
-  const transferGas = 50000n;
+  const block = await client.getBlock();
+  const feeHistory = await client.getFeeHistory({
+    blockNumber: block.number, blockCount: 5, rewardPercentiles: [10, 50, 90]
+  }).catch(() => null);
+  return gasSnapshot(block, feeHistory);
+}
+
+export function gasSnapshot(block, feeHistory) {
+  if (block.baseFeePerGas == null || block.number == null) throw new Error("Missing mined block fees");
+  const base = block.baseFeePerGas;
+  const gwei = v => Number(formatUnits(v, 9));
+  // Exclude the next-block projection and guard against stale or mismatched RPC responses.
+  const oldest = feeHistory?.oldestBlock;
+  const mined = oldest == null ? [] : (feeHistory.baseFeePerGas ?? []).slice(0, -1)
+    .filter((_, i) => oldest + BigInt(i) <= block.number);
+  const end = mined.length ? oldest + BigInt(mined.length - 1) : null;
+  const recent = end != null && block.number - end <= 1n && (end !== block.number || mined.at(-1) === base);
+  const sorted = recent ? mined.map(gwei).sort((a,b) => a - b) : [];
+  const mid = Math.floor(sorted.length / 2);
+  const row = recent ? feeHistory.reward?.[mined.length - 1] : null;
+  const tips = row?.length === 3 && row.every(t => typeof t === 'bigint') ? row : null;
+  const scenarios = fn => ({ p10: tips ? fn(tips[0]) : null, p50: tips ? fn(tips[1]) : null, p90: tips ? fn(tips[2]) : null });
+  const suggested = base + (tips?.[1] ?? 1000000n);
   return {
     chain: "base",
     block: Number(block.number),
+    block_time: new Date(Number(block.timestamp) * 1000).toISOString(),
     base_fee_gwei: gwei(base),
-    priority_fee_gwei: priority,
+    priority_fee_gwei: scenarios(gwei),
+    priority_fee_block: tips ? Number(end) : null,
+    recent_base_fee_gwei: recent ? {
+      first_block: Number(oldest), last_block: Number(end), count: sorted.length,
+      min: sorted[0], median: (sorted[mid] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2, max: sorted.at(-1),
+    } : null,
+    execution_cost_eth: tips ? [21000, 50000, 100000].map(gas => ({
+      gas, ...scenarios(tip => formatEther((base + tip) * BigInt(gas))),
+    })) : null,
+    estimate_source: tips ? "observed_median_tip" : "fallback_0.001_gwei_tip",
     suggested_max_fee_gwei: gwei(suggested),
-    est_erc20_transfer_fee_eth: formatEther(suggested * transferGas),
+    est_erc20_transfer_fee_eth: formatEther(suggested * 50000n),
     congestion: gwei(base) < 0.05 ? "low" : gwei(base) < 0.2 ? "moderate" : "high",
-    note: "Fees in gwei/ETH. Multiply est fee by current ETH/USD (fetch separately) for USD cost.",
+    note: "L2 execution only. Excludes L1 data and other fees. Scenarios use the current base fee plus observed tip percentiles. Actual gas use varies. No inclusion or total cost guarantee.",
     checked_at: new Date().toISOString()
   };
 }

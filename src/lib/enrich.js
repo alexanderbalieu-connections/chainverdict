@@ -110,7 +110,7 @@ const enrichers = {
   "data/gas"(r) {
     if (r.base_fee_gwei === undefined) return null;
     return { good_time_to_transact: r.congestion === "low",
-      band: r.congestion, human_summary: `Base is ${r.congestion} congestion right now — ${r.congestion === "low" ? "a cheap time to send transactions" : r.congestion === "moderate" ? "normal fees" : "consider waiting if non-urgent"}.` };
+      band: r.congestion, human_summary: `Base L2 base fee at block ${r.block}: ${r.base_fee_gwei} gwei. The ${r.congestion} band uses fixed thresholds and excludes L1 data costs.` };
   },
   "data/activity"(r) {
     if (r.transfer_count === undefined) return null;

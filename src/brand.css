@@ -112,3 +112,9 @@ body.cv-page, body.cv-tool {
 .cv-compare td:last-child { white-space: normal; }
 .cv-compare table { font-variant-numeric:tabular-nums; }
 .cv-compare pre { overflow:auto; }
+
+.cv-compare textarea {
+  display:block; box-sizing:border-box; width:100%; max-width:42rem; margin:.5rem 0;
+  border:1px solid var(--cv-muted); border-radius:.4rem; padding:.75rem;
+  font:1rem/1.5 ui-monospace, monospace; resize:vertical;
+}

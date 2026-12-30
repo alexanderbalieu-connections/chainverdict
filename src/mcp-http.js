@@ -178,7 +178,7 @@ function buildServer(prices = {}) {
   // ---- on-chain data pack (Base reads) ----
   server.registerTool("data_gas", {
     title: "Base gas oracle",
-    description: "Live Base gas conditions: base fee, priority fees, congestion, est transfer cost.",
+    description: "Base gas at a stated block, recent fee range and tip percentiles with L2 execution cost estimates when available. Excludes L1 data fees.",
     inputSchema: {},
     annotations: RO_LIVE
   }, async () => asText(enrich("data/gas", await gasOracle())));

@@ -71,6 +71,10 @@ that is no longer sold, or if a sold route has no tool.
 | `data_gas` `data_block` `data_token_supply` `data_token_activity` `data_portfolio` | Live Base chain reads. |
 | `html_to_markdown` `text_diff` | Document utilities. |
 
+[Barcode imports](https://chainverdict.xyz/barcodes) accept GTIN text (UPC/EAN included).
+Each valid repeated code points to the first zero-based row via duplicateOf after
+left-padding to 14 digits. Compare within a request only. No GS1 registry lookups.
+
 `POST /v1/batch/validate` is HTTP-only by design: 500 identifiers do not belong
 in a tool-call argument.
 

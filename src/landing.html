@@ -6,8 +6,8 @@
 <nav aria-label="Main navigation"><a href="#rates">Services &amp; prices</a><a href="#tools">Free tools</a><a href="/pulse/status.html">Status</a></nav></div>
 <main id="main" tabindex="-1" class="cv-content">
 <section class="cv-hero" id="checks">
-<h1>Check an API or find an HS code.</h1>
-<p>Compare paid APIs before routing traffic, or turn a product description into a shortlist of customs codes.</p>
+<h1>Check paid APIs and product data.</h1>
+<p>Compare API providers before paying, check a barcode file before import, or find possible customs codes for a product.</p>
 <div class="cv-actions"><a class="cv-primary" href="#rates">Browse services &amp; prices</a><a href="/compare">Compare APIs for free</a></div>
 </section>
 <section class="cv-grid" aria-label="Featured checks">
@@ -16,6 +16,9 @@
 <a href="/compare">Compare two providers</a><details><summary>When to buy a verdict</summary><p>Request a verdict for each URL. Check the sample sizes and dates first. If either has little history, keep collecting evidence. Otherwise compare availability and 95th percentile response time. Review payment changes before switching.</p>
 <p>Two verdicts cost 0.06 USDC at the listed price. Save the results and refresh when you reconsider a provider.</p>
 <a href="https://pulse.chainverdict.xyz/openapi.json">Pulse API reference</a></details></article>
+<article><h2>Barcode imports</h2><p>0.10 USDC per batch</p>
+<p>Find invalid check digits and duplicates in up to 500 barcodes. Catch the same product code written as UPC, EAN or GTIN-14.</p>
+<a href="/barcodes">Prepare a file for free</a></article>
 <article><h2>TradeRails HS classification</h2><p>0.05 USDC per call</p>
 <p>Describe a product such as a cotton T-shirt. Check whether our 35-heading sample covers your description before paying for ranked four-digit suggestions.</p>
 <a href="/traderails#coverage">Check coverage for free</a><details><summary>Look up a product</summary><p>Include the material and intended use. Compare the suggested headings against the destination tariff before filing. This is guidance only.</p>
@@ -32,7 +35,7 @@
     <tr><th scope="col">API call</th><th scope="col">What it returns</th><th scope="col">USDC</th></tr>
     <tr><td class="route">GET /v1/token/verdict/{addr}</td><td>Token checks on Base: selected contract capabilities, ownership and metadata. Heuristic output; not a security audit.</td><td class="price">0.01</td></tr>
     <tr><td class="route">GET /v1/wallet/dossier/{addr}</td><td>Wallet profile — EOA/contract, balance, activity band, behavioural flags, as-of block.</td><td class="price">0.01</td></tr>
-    <tr><td class="route">GET /v1/data/gas</td><td>Live Base gas oracle — base fee, priority fees, congestion level, estimated transfer cost. What agents check before transacting.</td><td class="price">0.002</td></tr>
+    <tr><td class="route">GET /v1/data/gas</td><td>Compare the Base fee with recent blocks. Estimate L2 execution costs at three priority levels when available. Excludes L1 data fees.</td><td class="price">0.002</td></tr>
     <tr><td class="route">GET /v1/data/activity/{token}</td><td>Recent transfer count, volume, and unique wallet activity for a token on Base — observed activity, not proof of liquidity or demand.</td><td class="price">0.005</td></tr>
     <tr><td class="route">GET /v1/data/supply/{token}</td><td>Total, circulating and burned supply with burn percentage — computed live from the chain.</td><td class="price">0.003</td></tr>
     <tr><td class="route">GET /v1/data/portfolio/{address}</td><td>ETH + canonical token balances (USDC, WETH, cbBTC, EURC) in one call.</td><td class="price">0.004</td></tr>
@@ -48,7 +51,7 @@
     <tr><td class="route">GET /v1/validate/vat/{vat}</td><td>EU VAT format for 27 registries + deterministic checksums (DE, IT, LU, PL, SI).</td><td class="price">0.001</td></tr>
     <tr><td class="route">GET /v1/validate/bic/{bic}</td><td>BIC/SWIFT structure check, decomposed bank / country / location / branch.</td><td class="price">0.001</td></tr>
     <tr><td class="route">POST /v1/doc/html-to-markdown</td><td>Clean Markdown from raw HTML.</td><td class="price">0.002</td></tr>
-    <tr><td class="route">POST /v1/batch/validate</td><td>Validate up to 500 IBAN/VAT/BIC/LEI/ISIN identifiers in one call. One payment instead of 500, for reconciliation and onboarding runs.</td><td class="price">0.10</td></tr>
+    <tr><td class="route">POST /v1/batch/validate</td><td>Check up to 500 identifiers. <a href="/barcodes">GTIN check digits and duplicates</a>, plus IBAN, VAT, BIC, LEI and ISIN.</td><td class="price">0.10</td></tr>
     <tr><td class="route">POST /v1/doc/diff</td><td>Structured diff — lines, words, or chars — with change hunks.</td><td class="price">0.002</td></tr>
   </table></div>
 </details>

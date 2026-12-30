@@ -217,7 +217,7 @@ const REGISTRY = [
     match: "/v1/batch/validate",
     subject: "identifier batch",
     decision: "identifier_validation",
-    checks: ["Per-item structural and checksum validation (iban, vat, bic, lei, isin)"],
+    checks: ["Per-item structural and checksum validation (iban, vat, bic, lei, isin, gtin)", "Duplicate valid GTINs within this request only. No product or GS1 registry lookup."],
     sources: [{ name: "Bundled standards rules", refresh: "with releases" }],
     freshness: { basis: "deterministic", maxUsefulAgeSeconds: null },
     assurance: { level: "deterministic", basis: "per-item checksum arithmetic is certain; see each item type's limitations" },

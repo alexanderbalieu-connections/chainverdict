@@ -13,6 +13,7 @@ import { ExactEvmScheme } from "@x402/evm/exact/server";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { createFacilitatorConfig } from "@coinbase/x402";
 import { declareDiscoveryExtension } from "@x402/extensions/bazaar";
+import { validateGtin } from "../apps/traderails/src/identifiers.js";
 import { validateIBAN, validateVAT, validateBIC } from "./lib/validators.js";
 import { tokenVerdict, walletDossier } from "./lib/chain.js";
 import { handleMcpRequest, isPaidMcpCall } from "./mcp-http.js";
@@ -136,11 +137,11 @@ const BAZAAR_ROUTES = {
   "GET /v1/data/supply/*":       { p: "addr",    ex: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", d: "ERC-20 contract address on Base", out: { total: "1000000" } },
   "GET /v1/data/activity/*":     { p: "addr",    ex: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", d: "ERC-20 contract address on Base", out: { transfers: 42 } },
   "GET /v1/data/portfolio/*":    { p: "addr",    ex: "0xAe2634E709c454f2720C65A0b2F9ba168e431842", d: "Base address to read balances for", out: { eth: "0.5" } },
-  "GET /v1/data/gas":            { out: { baseFeeGwei: 0.004 } },
+  "GET /v1/data/gas":            { out: { base_fee_gwei: 0.004 } },
   "GET /v1/data/block":          { out: { blockNumber: 41234567 } },
   "POST /v1/doc/html-to-markdown": { body: { html: "<h1>Hello</h1>" }, out: { markdown: "# Hello" } },
   "POST /v1/doc/diff":           { body: { a: "line one", b: "line two" }, out: { identical: false } },
-  "POST /v1/batch/validate":     { body: { items: [{ type: "iban", value: "DE89370400440532013000" }] }, out: { results: [] } },
+  "POST /v1/batch/validate":     { body: { items: [{ type: "gtin", value: "4006381333931" }] }, out: { summary: { total: 1, valid: 1, invalid: 0, errors: 0, gtin: { total: 1, uniqueValid: 1, duplicates: 0 } } } },
 };
 
 // ---- Bazaar route descriptions -------------------------------------------------
@@ -168,7 +169,7 @@ const ROUTE_DESCRIPTIONS = {
   "GET /v1/validate/isin/*":
     "Validate an ISIN against ISO 6166: country prefix, 9-character NSIN and Luhn check digit. Structural only; does not confirm the instrument exists or is tradeable.",
   "POST /v1/batch/validate":
-    "Validate up to 500 identifiers in a single call — IBAN, VAT, BIC, LEI and ISIN mixed freely. One payment instead of 500, for reconciliation and onboarding runs. Same structural scope as the individual validators.",
+    "Check up to 500 identifiers per import. GTIN barcode check digits and duplicate detection across UPC, EAN and GTIN-14. Send type gtin and value as text. Also supports IBAN, VAT, BIC, LEI and ISIN. Structural checks only.",
   "GET /v1/security/email/*":
     "Email-authentication posture for a domain: SPF record and policy, DMARC policy and alignment, DKIM selector presence. Use it to judge whether mail claiming to be from a counterparty can be trusted. Live DNS.",
   "GET /v1/security/tls/*":
@@ -186,7 +187,7 @@ const ROUTE_DESCRIPTIONS = {
   "GET /v1/data/supply/*":
     "Total and circulating supply for an ERC-20 on Base, read live from chain with decimals applied and the block height returned.",
   "GET /v1/data/gas":
-    "Base gas price oracle: current gas cost on Base, base fee and priority fee in gwei, at a stated block height. For agents deciding whether to transact now or wait.",
+    "Base gas price oracle. Current block and base fee, recent range and p10/p50/p90 tips with L2 execution estimates in ETH for 21000, 50000 and 100000 gas when available. Excludes L1 data fees.",
   "GET /v1/data/block":
     "Latest Base block: number, timestamp and hash. The cheapest call on the service — useful as a liveness and connectivity check.",
 };
@@ -230,11 +231,21 @@ app.use(settlements.middleware);
 app.use(rejectPaidHead(Object.keys(PRICES)));
 app.use(rejectInvalidPaidPath(BAZAAR_ROUTES));
 
+const batchValidators = new Map(Object.entries({
+  iban: validateIBAN, vat: validateVAT, bic: validateBIC, lei: validateLEI, isin: validateISIN, gtin: validateGtin,
+}));
+const batchType = item => typeof item?.type === "string" ? item.type.toLowerCase() : "";
+
 // Reject malformed request bodies before asking the buyer to sign.
 app.post("/v1/batch/validate", (req, res, next) => {
   const items = req.body?.items;
   if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ error: "body.items (array) required, e.g. [{type:'iban',value:'...'}]" });
   if (items.length > 500) return res.status(400).json({ error: "max 500 items per batch" });
+  if (!items.some(item => batchValidators.has(batchType(item))))
+    return res.status(400).json({ error: "No supported identifiers", supported: [...batchValidators.keys()] });
+  const bad = items.findIndex(item => batchType(item) === "gtin" &&
+    (typeof item.value !== "string" || !item.value.trim() || item.value.length > 64));
+  if (bad !== -1) return res.status(400).json({ error: "Send each GTIN as text (1–64 characters). Preserve leading zeros.", index: bad });
   next();
 });
 app.post("/v1/doc/html-to-markdown", (req, res, next) => {
@@ -293,6 +304,8 @@ app.get("/compare/history.json", async (_req, res) => {
     res.set("Retry-After", "60").status(503).json({error: "No checked recent data available"});
   }
 });
+app.get("/barcodes", (_req, res) => res.sendFile("barcodes.html", { root: __dir }));
+app.get("/barcodes.js", (_req, res) => res.sendFile("barcodes.js", { root: __dir }));
 app.get("/traderails", (_req, res) => res.sendFile("traderails.html", { root: __dir }));
 
 app.get("/", (req, res) => {
@@ -301,6 +314,7 @@ app.get("/", (req, res) => {
   service: "ChainVerdict",
   homepage: "https://chainverdict.xyz",
   compare: "https://chainverdict.xyz/compare",
+  barcodes: "https://chainverdict.xyz/barcodes",
   purchaseEvidence: "https://chainverdict.xyz/pulse/purchase-evidence.html",
   description: "Repeatable checks on tokens, wallets, payments, identifiers and domains for software using crypto payments. Each result explains the sources, freshness and limitations. Observations do not establish trustworthiness, safety or successful delivery.",
   payment: { protocol: "x402", network: NETWORK, currency: "USDC" },
@@ -349,7 +363,7 @@ Sitemap: https://chainverdict.xyz/sitemap.xml
 app.get("/sitemap.xml", (_req, res) => res.type("application/xml").send(
 `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${["/", "/compare", "/traderails", "/service-information", "/pulse/", "/pulse/evidence.html", "/pulse/inspector.html", "/pulse/purchase-evidence.html", "/pulse/status.html", "/pulse/verify.html", "/pulse/collection-method.html", "/pulse/comparison.html", "/pulse/evidence-example.html", "/llms.txt", "/openapi.json", "/.well-known/x402.json", "/v1/methodology"]
+${["/", "/compare", "/barcodes", "/traderails", "/service-information", "/pulse/", "/pulse/evidence.html", "/pulse/inspector.html", "/pulse/purchase-evidence.html", "/pulse/status.html", "/pulse/verify.html", "/pulse/collection-method.html", "/pulse/comparison.html", "/pulse/evidence-example.html", "/llms.txt", "/openapi.json", "/.well-known/x402.json", "/v1/methodology"]
   .map((u) => `  <url><loc>https://chainverdict.xyz${u}</loc></url>`).join("\n")}
 </urlset>
 `));
@@ -357,6 +371,8 @@ ${["/", "/compare", "/traderails", "/service-information", "/pulse/", "/pulse/ev
 // from every service. A public signing key is public by definition — without
 // this header the browser blocks the fetch and receipts from this service
 // silently appear unverifiable.
+// Public provider challenge tied to the project mailbox.
+app.get('/.well-known/x402apis.txt', (_req, res) => res.type('text/plain').send('K8WdLVSSRL5vzOnkTi4GyeXMgvUD_FMv'));
 app.get("/.well-known/signing-key.json", (_req, res) => {
   res.set("access-control-allow-origin", "*");
   res.json(signingInfo());
@@ -408,7 +424,7 @@ Identifier GET routes put the submitted value in the URL. URLs can appear in bro
 ## Paid endpoints (x402, USDC on Base)
 - GET https://chainverdict.xyz/v1/token/verdict/{address} — token safety verdict on Base, ${PRICE("GET /v1/token/verdict/*")}
 - GET https://chainverdict.xyz/v1/wallet/dossier/{address} — wallet profile, ${PRICE("GET /v1/wallet/dossier/*")}
-- GET https://chainverdict.xyz/v1/data/gas — live Base gas oracle (base fee, priority fees, congestion), ${PRICE("GET /v1/data/gas")}
+- GET https://chainverdict.xyz/v1/data/gas — Base gas oracle (recent mined fees, priority percentiles and L2 execution scenarios when available, excludes L1 data fees), ${PRICE("GET /v1/data/gas")}
 - GET https://chainverdict.xyz/v1/data/block — latest Base block info & utilization, ${PRICE("GET /v1/data/block")}
 - GET https://chainverdict.xyz/v1/data/supply/{token} — token supply & burn distribution on Base, ${PRICE("GET /v1/data/supply/*")}
 - GET https://chainverdict.xyz/v1/data/activity/{token} — recent transfer count/volume/unique wallets, ${PRICE("GET /v1/data/activity/*")}
@@ -416,7 +432,7 @@ Identifier GET routes put the submitted value in the URL. URLs can appear in bro
 - GET https://chainverdict.xyz/v1/security/email/{domain} — SPF/DMARC/DKIM email-spoofing posture, ${PRICE("GET /v1/security/email/*")}
 - GET https://chainverdict.xyz/v1/security/tls/{domain} — live TLS certificate validity/expiry check, ${PRICE("GET /v1/security/tls/*")}
 - GET https://chainverdict.xyz/v1/security/typosquat/{domain} — brand look-alike/homoglyph structural check, ${PRICE("GET /v1/security/typosquat/*")}
-- POST https://chainverdict.xyz/v1/batch/validate — batch-validate up to 500 IBAN/VAT/BIC/LEI/ISIN items, ${PRICE("POST /v1/batch/validate")}
+- POST https://chainverdict.xyz/v1/batch/validate — batch-validate up to 500 GTIN/IBAN/VAT/BIC/LEI/ISIN items, ${PRICE("POST /v1/batch/validate")} per file of up to 500 rows. POST JSON {"items":[{"type":"gtin","value":"4006381333931"}]}. Preserve leading zeros. Each duplicateOf is the zero-based index of the first matching valid GTIN in this request. Check digits and duplicates only, no registry lookup. https://chainverdict.xyz/barcodes
 - GET https://chainverdict.xyz/v1/verify/payment/{txhash} — on-chain ERC-20 settlement verification on Base, ${PRICE("GET /v1/verify/payment/*")}
 - GET https://chainverdict.xyz/v1/verify/token/{addressOrSymbol} — canonical token verification on Base, ${PRICE("GET /v1/verify/token/*")}
 - GET https://chainverdict.xyz/v1/validate/lei/{lei} — ISO 17442 LEI validation, ${PRICE("GET /v1/validate/lei/*")}
@@ -485,14 +501,27 @@ app.get("/v1/validate/isin/:isin", (req, res) => res.json(enrich("isin", validat
 // ---- Paid: batch validation (up to 500 items) ----
 app.post("/v1/batch/validate", (req, res) => {
   const items = req.body?.items;
-  const runners = { iban: validateIBAN, vat: validateVAT, bic: validateBIC, lei: validateLEI, isin: validateISIN };
-  const results = items.map((it, i) => {
-    const fn = runners[String(it?.type || "").toLowerCase()];
-    if (!fn) return { index: i, type: it?.type ?? null, error: "unknown_type", supported: Object.keys(runners) };
-    const r = fn(it.value);
-    return { index: i, type: it.type, value: it.value, valid: r.valid, detail: r };
+  const firstSeen = new Map();
+  let gtins = 0, duplicates = 0;
+  const results = items.map((item, index) => {
+    const type = batchType(item);
+    const validate = batchValidators.get(type);
+    if (!validate) return { index, type: item?.type ?? null, error: "unknown_type", supported: [...batchValidators.keys()] };
+    const detail = validate(item.value);
+    const row = { index, type: item.type, value: item.value, valid: detail.valid, detail };
+    if (type === "gtin") {
+      gtins++;
+      if (detail.valid) {
+        if (firstSeen.has(detail.gtin14)) {
+          row.duplicateOf = firstSeen.get(detail.gtin14);
+          duplicates++;
+        } else firstSeen.set(detail.gtin14, index);
+      }
+    }
+    return row;
   });
   const summary = { total: items.length, valid: results.filter(r => r.valid).length, invalid: results.filter(r => r.valid === false).length, errors: results.filter(r => r.error).length };
+  if (gtins) summary.gtin = { total: gtins, uniqueValid: firstSeen.size, duplicates };
   res.json({ summary, results });
 });
 
@@ -559,7 +588,7 @@ function openapiSpec() {
   const BODIES = {
     "/v1/doc/html-to-markdown": { required: true, content: { "application/json": { schema: { type: "object", required: ["html"], properties: { html: { type: "string", example: "<h1>Hello</h1>" } } } } } },
     "/v1/doc/diff": { required: true, content: { "application/json": { schema: { type: "object", required: ["a", "b"], properties: { a: { type: "string", example: "line one" }, b: { type: "string", example: "line two" }, mode: { type: "string", enum: ["lines", "words", "chars"] } } } } } },
-    "/v1/batch/validate": { required: true, content: { "application/json": { schema: { type: "object", required: ["items"], properties: { items: { type: "array", maxItems: 500, items: { type: "object", required: ["type", "value"], properties: { type: { type: "string", enum: ["iban", "vat", "bic", "lei", "isin"] }, value: { type: "string" } } }, example: [{ type: "iban", value: "DE89370400440532013000" }] } } } } } },
+    "/v1/batch/validate": { required: true, content: { "application/json": { schema: { type: "object", required: ["items"], properties: { items: { type: "array", minItems: 1, maxItems: 500, items: { type: "object", required: ["type", "value"], properties: { type: { type: "string", enum: [...batchValidators.keys()] }, value: { type: "string" } } }, example: [{ type: "gtin", value: "4006381333931" }, { type: "gtin", value: "04006381333931" }] } } } } } },
   };
   return {
     openapi: "3.0.3",

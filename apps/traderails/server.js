@@ -160,6 +160,9 @@ function bzExt(route) {
   if (!retired) app.use(settlements.middleware);
   if (!retired) app.use(rejectPaidHead(Object.keys(ROUTE_TABLE)));
 
+  // Public provider challenge tied to the project mailbox.
+  app.get('/.well-known/x402apis.txt', (_req, res) => res.type('text/plain').send('nGwtN77O07h-eJUhsw8nNf7AzE-X-Z5W'));
+
   // Resolve coverage before the SDK can request a signature or settle a charge.
   if (!retired) app.get('/v1/hs/classify', (req, res, next) => {
     // The catalogue checks the path without parameters. Only unsigned, queryless

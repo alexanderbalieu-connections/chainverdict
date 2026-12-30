@@ -51,7 +51,10 @@ export function signResponses(pathPrefix = "/v1/") {
     res.json = (body) => {
       try {
         const ts = new Date().toISOString();
-        const msg = Buffer.from(canonical(body) + "|" + ts, "utf8");
+        // Sign the JSON representation a verifier receives. In particular,
+        // undefined object properties vanish and undefined array entries become null.
+        const wireBody = JSON.parse(JSON.stringify(body));
+        const msg = Buffer.from(canonical(wireBody) + "|" + ts, "utf8");
         const sig = edSign(null, msg, privateKey).toString("base64");
         res.set("x-signature", sig);
         res.set("x-signature-key", fp);

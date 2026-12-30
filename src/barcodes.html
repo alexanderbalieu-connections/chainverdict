@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batch barcode validation for UPC, EAN and GTIN | ChainVerdict</title>
+<meta name="description" content="Check up to 500 barcodes for bad check digits and repeated product codes in one signed x402 API response. Prepare a request locally for free.">
+<link rel="canonical" href="https://chainverdict.xyz/barcodes">
+<link rel="stylesheet" href="/brand.css"><script defer src="/barcodes.js"></script>
+</head>
+<body class="cv-page"><a class="cv-skip" href="#main">Skip to content</a>
+<div class="cv-nav"><a class="cv-wordmark" href="/">ChainVerdict</a>
+<nav aria-label="Main navigation"><a href="/#rates">Services &amp; prices</a><a href="/traderails">TradeRails</a><a href="/openapi.json">API reference</a></nav></div>
+<main id="main" class="cv-content cv-compare" tabindex="-1">
+<section class="cv-hero"><p class="cv-kicker">Barcode imports · 0.10 USDC per batch</p>
+<h1>Catch barcode errors before import.</h1>
+<p>Check up to 500 product codes in one signed report. See which rows have bad check digits and which repeat an earlier UPC, EAN or GTIN in a different format.</p>
+<a href="#example">See an example report</a></section>
+<section>
+<h2>Prepare a request for free</h2>
+<p id="guide">Paste one barcode per line as text. Keep leading zeros. This page formats your request in your browser. It does not upload data, run the paid checks or access a wallet.</p>
+<label for="codes">Barcodes</label>
+<textarea spellcheck="false" autocomplete="off" id="codes" aria-describedby="guide" rows="5">4006381333931
+04006381333931
+4006381333932</textarea>
+<p id="price" role="status"></p>
+<button type="button" id="save" disabled>Download request JSON</button>
+<noscript>Turn on JavaScript to prepare your own file, or use the example below.</noscript>
+<p>For fewer than 25 rows, <a href="/traderails#endpoints">individual checks</a> at 0.004 USDC each cost less. A batch also finds duplicates. At 500 rows the cost is 0.0002 USDC per barcode.</p>
+</section>
+<section id="example">
+<h2>Example import</h2>
+<p>Send the downloaded file as JSON with an x402 client to <code>POST https://chainverdict.xyz/v1/batch/validate</code>. Inspect the payment request before authorizing 0.10 USDC on Base.</p>
+<pre tabindex="0"><code>{"items":[
+  {"type":"gtin","value":"4006381333931"},
+  {"type":"gtin","value":"04006381333931"},
+  {"type":"gtin","value":"4006381333932"}
+]}</code></pre>
+<table><caption>What the example returns</caption>
+<thead><tr><th>Index</th><th>Check digit</th><th>Finding</th></tr></thead>
+<tbody><tr><td>0</td><td>Valid</td><td>First occurrence</td></tr>
+<tr><td>1</td><td>Valid</td><td>Same code as index 0 with a leading zero</td></tr>
+<tr><td>2</td><td>Invalid</td><td>Expected 1, received 2</td></tr></tbody></table>
+<h2>Use it on each supplier update</h2>
+<p>Read <code>results</code> in input order. Hold rows with <code>valid: false</code> or an error for review. Check for the presence of <code>duplicateOf</code> even when its value is zero. It points to the first valid match in this batch.</p>
+<p>The <code>summary.gtin</code> totals for this example are 3 rows, 1 unique valid code and 1 duplicate. To compare across batches, retain <code>detail.gtin14</code> for valid rows in your own system.</p>
+<p>These checks cover structure and arithmetic. They cannot confirm GS1 registration, ownership or product authenticity. <a href="/service-information">Service information</a></p>
+</section></main></body></html>
