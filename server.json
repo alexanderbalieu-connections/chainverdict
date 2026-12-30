@@ -12,8 +12,8 @@
       ]
     }
   ],
-  "description": "Pay-per-call x402 checks before an agent moves money: token safety, wallet risk, identifiers.",
-  "version": "2.2.2",
+  "description": "Free x402 API search and quotes for Base payments, GTIN, HS codes, ship IDs and API reliability.",
+  "version": "2.2.3",
   "remotes": [
     {
       "type": "streamable-http",

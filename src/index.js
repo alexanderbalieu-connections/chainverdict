@@ -1,3 +1,4 @@
+import { distribution, skillRoutes, indexes } from './distribution.js';
 import { catalog } from './catalog.js';
 import { outputFor } from './lib/offer-schema.js';
 import { previewEmptyPost, blockPostPreview } from '../apps/traderails/lib/post-preview.js';
@@ -68,6 +69,7 @@ app.use((req, res, next) => {
 // which sets the header, was readable. These are public documents with no
 // credentials and no side effects; there is nothing here to protect.
 const PUBLIC_DOCS = new Set([
+  ...skillRoutes, ...indexes,
   "/", "/catalog.json", "/compare/history.json", "/compare/shortlist.json", "/openapi.json", "/llms.txt", "/health", "/robots.txt", "/sitemap.xml",
   "/.well-known/x402", "/.well-known/x402.json", "/v1/methodology",
 ]);
@@ -367,11 +369,13 @@ app.get("/barcodes.js", (_req, res) => res.sendFile("barcodes.js", { root: __dir
 app.get("/traderails", (_req, res) => res.sendFile("traderails.html", { root: __dir }));
 
 app.get("/", (req, res) => {
+  res.set("Link", '</.well-known/api-catalog>; rel="api-catalog", </SKILL.md>; rel="alternate"; type="text/markdown"');
   if ((req.headers.accept || "").includes("text/html")) return res.type("html").send(LANDING);
   res.json({
   service: "ChainVerdict",
   homepage: "https://chainverdict.xyz",
   catalog: "https://chainverdict.xyz/catalog.json",
+  skill: "https://chainverdict.xyz/SKILL.md",
   compare: "https://chainverdict.xyz/compare",
   dailyShortlist: "https://chainverdict.xyz/compare/shortlist.json",
   barcodes: "https://chainverdict.xyz/barcodes",
@@ -397,6 +401,7 @@ app.get("/", (req, res) => {
   health: "/health"
   });
 });
+distribution(app);
 const publicCatalog = catalog(PRICES, BAZAAR_ROUTES);
 app.get("/catalog.json", (_req, res) => res.json(publicCatalog));
 app.get("/find.js", (_req, res) => res.sendFile("find.js", { root: __dir }));
@@ -448,6 +453,7 @@ app.get("/.well-known/portfolio.json", (_req, res) =>
 
 app.get("/llms.txt", (_req, res) => res.type("text/plain").send(
 `# ChainVerdict
+> Agent guide https://chainverdict.xyz/SKILL.md and free MCP search find_service at https://chainverdict.xyz/mcp
 > All three services with methods, prices and unsigned request examples: https://chainverdict.xyz/catalog.json
 > GS1 barcode decoding supports both GET with a data query and POST with a JSON data field at https://trade.chainverdict.xyz/v1/gs1/decode.
 > Evidence-backed checks an autonomous agent runs before a proposed payment.
@@ -537,6 +543,7 @@ app.get("/.well-known/x402.json", (_req, res) => res.json({
   x402Version: 2,
   name: "ChainVerdict",
   catalog: "https://chainverdict.xyz/catalog.json",
+  skill: "https://chainverdict.xyz/SKILL.md",
   description: "Pay-per-call verdict APIs for autonomous agents on Base.",
   url: "https://chainverdict.xyz",
   network: NETWORK,
@@ -643,11 +650,11 @@ app.post("/v1/doc/diff", (req, res) => {
 
 // ---- Hosted MCP endpoint: list free, calls x402-gated flat $0.005 ----
 app.post("/mcp", (req, res) => {
-  if (mcpGate && isPaidMcpCall(req.body)) return mcpGate(req, res, () => handleMcpRequest(req, res, PRICES));
-  return handleMcpRequest(req, res, PRICES);
+  if (mcpGate && isPaidMcpCall(req.body)) return mcpGate(req, res, () => handleMcpRequest(req, res, PRICES, publicCatalog));
+  return handleMcpRequest(req, res, PRICES, publicCatalog);
 });
 app.get("/mcp", (_req, res) => res.status(405).json({
-  jsonrpc: "2.0", error: { code: -32000, message: "Stateless server: POST only. tools/list is free; tools/call is x402-paid ($0.005 USDC on Base)." }, id: null
+  jsonrpc: "2.0", error: { code: -32000, message: "Stateless server: POST only. tools/list, find_service and payment_info are free. Other tools require x402 payment on Base." }, id: null
 }));
 
 function openapiSpec() {

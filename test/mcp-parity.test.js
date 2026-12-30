@@ -52,8 +52,9 @@ test('the withdrawn services have no tool anywhere', () => {
   for (const gone of ['/v1/screen/address', '/v1/preflight']) assert.ok(!routes.includes(gone), `${gone} still mapped`);
 });
 
-test('payment_info is free and everything else is paid', () => {
-  assert.ok(FREE_TOOLS.has('payment_info'));
+test('catalogue search and price help are free and execution remains paid', () => {
+  assert.deepEqual([...FREE_TOOLS].sort(),['find_service','payment_info']);
+  assert.equal(isPaidMcpCall({method:'tools/call', params:{name:'find_service'}}),false);
   assert.equal(isPaidMcpCall({ method: 'tools/call', params: { name: 'payment_info' } }), false);
   assert.equal(isPaidMcpCall({ method: 'tools/call', params: { name: 'token_verdict' } }), true);
   assert.equal(isPaidMcpCall({ method: 'tools/list' }), false);

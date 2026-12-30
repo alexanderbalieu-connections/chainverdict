@@ -1,16 +1,30 @@
 # ChainVerdict — chainverdict.xyz
 
-Hosting: the main API and TradeRails share one service; Pulse retains its own server and data disk. See [the hosting and rollback guide](HOSTING.md).
+Find a paid API, check its terms and choose whether to use it. The [live catalogue](https://chainverdict.xyz/catalog.json) has 34 calls with example inputs and USDC prices on Base. Browsing and unsigned quotes are free.
 
-Checks an autonomous agent runs **before a proposed payment**:
-token safety verdicts and wallet risk profiles on Base, on-chain payment
-verification, financial-identifier validation, and live domain security posture.
+- **TradeRails** checks GTIN and GS1 barcodes, container and ship numbers, and possible HS customs headings.
+- **Pulse** compares historical offers from paid APIs. [Compare providers for free](https://chainverdict.xyz/compare#daily).
+- **ChainVerdict** checks Base transfers, tokens, wallets, identifiers and domains. [Prepare a vessel list](https://chainverdict.xyz/vessels) or [a barcode import](https://chainverdict.xyz/barcodes) for batch validation.
 
-Every call is paid per request in USDC on Base over the **x402** protocol —
-no accounts, no API keys, no signup. Every response carries an evidence record
-saying what was checked, how fresh it is and what it does **not** establish, and
-is Ed25519-signed. **No LLM inference anywhere:** every answer is a deterministic
-computation or a live read of external state, results from live external sources can change over time.
+## Agent setup
+
+Read the [ChainVerdict skill](skills/chainverdict/SKILL.md) or inspect the [published guide](https://chainverdict.xyz/SKILL.md). The skill is plain Markdown. It contains no executable scripts or wallet credentials. Clients supporting Agent Skills can discover it through the public well-known index.
+
+For a compatible skills CLI, preview the available skill without installing it.
+
+```sh
+npx skills add alexanderbalieu-connections/chainverdict --list
+```
+
+With a compatible MCP client, connect to https://chainverdict.xyz/mcp and try the free tool `find_service` with `{"query":"GS1 decode POST"}`. It returns an HTTP example including the JSON body. It does not purchase anything. An agent using AgentCash can also discover each API host directly.
+
+```sh
+npx agentcash discover https://chainverdict.xyz
+npx agentcash discover https://trade.chainverdict.xyz
+npx agentcash discover https://pulse.chainverdict.xyz
+```
+
+Prices for direct HTTP and MCP may differ. Check the actual quote before any payment. See the [hosting and rollback guide](HOSTING.md) for the deployment layout.
 
 ## Try the two buyer workflows
 
@@ -46,21 +60,14 @@ It is published in the official MCP registry as `xyz.chainverdict/chainverdict`.
 
 - **`initialize` and `tools/list` are free**, so registries and clients can index
   the server without paying.
-- **`tools/call` is x402-paid** at the price of the route behind the tool — except
-  `payment_info`, which is free.
-- 20 MCP **tools**, all read-only and idempotent, annotated with
-  `readOnlyHint` / `destructiveHint` / `idempotentHint` / `openWorldHint`.
-- No MCP **resources** or **prompts** are exposed; this server is tools-only.
-
-Tool descriptions interpolate the live price from the same map the payment
-middleware charges from, so `tools/list` can never advertise a rate that is not
-the rate. `test/mcp-parity.test.js` fails the build if a tool exists for a route
-that is no longer sold, or if a sold route has no tool.
+- The two free tools are `find_service` and `payment_info`. Each of the 19 other MCP tools costs 0.005 USDC through the MCP server.
+- Direct HTTP API prices vary by route. TradeRails, Pulse and batch calls are direct HTTP operations. The tool search provides their URLs and example requests.
 
 ### Tools
 
 | Tool | What it answers |
 |---|---|
+| `find_service` | **Free.** Search the three services for a task and compare HTTP and MCP prices. |
 | `payment_info` | **Free.** How x402 payment works, the price of every tool, where payments settle. |
 | `token_verdict` | Heuristic ERC-20 risk signals on Base; not a safety guarantee. |
 | `wallet_dossier` | Wallet risk profile for a Base address before you pay it. |

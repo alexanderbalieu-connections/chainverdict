@@ -1,6 +1,8 @@
 // Hosted MCP endpoint (Streamable HTTP, stateless) at /mcp.
 // initialize + tools/list are FREE (so registries can index us);
-// every tools/call is x402-gated at a flat price by the caller in index.js.
+// Executions use the MCP transport price. Discovery and payment help are free.
+import { matchTasks } from './find.js';
+import release from '../package.json' with {type:'json'};
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
@@ -38,14 +40,33 @@ export const PRICE_ROUTE = {
   data_portfolio: "GET /v1/data/portfolio/*",
 };
 
-function buildServer(prices = {}) {
-  const server = new McpServer({ name: "chainverdict", version: "1.0.0" });
+function buildServer(prices, catalog) {
+  const server = new McpServer({ name: "chainverdict", version: release.version });
   const reg = server.registerTool.bind(server);
   server.registerTool = (name, cfg, handler) => {
-    const p = prices[PRICE_ROUTE[name]];
+    const p = FREE_TOOLS.has(name) ? null : prices["POST /mcp"];
     if (p && cfg?.description) cfg = { ...cfg, description: `${cfg.description} ${p} per call.` };
     return reg(name, cfg, handler);
   };
+  server.registerTool("find_service", {
+    title: "Find a ChainVerdict API and compare quotes (free)",
+    description: "Free catalogue search for Base payments, token and wallet checks, GTIN, GS1, HS classification, IMO vessels and Pulse API history. Returns HTTP examples and advertised prices without submitting a payment or contacting a provider.",
+    inputSchema: {query:z.string().trim().min(1).max(96).describe("Short task, e.g. HS code, gas price, GS1 decode POST or API uptime. No private inputs.")},
+    annotations: RO
+  }, async ({query}) => {
+    const rows = matchTasks(catalog.resources,query);
+    const matches = rows.slice(0,10).map(row=>{
+      const path = new URL(row.exampleUrl).pathname;
+      const tool = Object.entries(PRICE_ROUTE).find(([,route])=>{
+        const prefix = route.replace(/\/\*$/, '');
+        const action = row.method+' '+path;
+        return action===prefix || (route.endsWith('/*') && action.startsWith(prefix+'/'));
+      });
+      return tool ? {...row,mcpAlternative:{name:tool[0],priceUSDC:prices["POST /mcp"].slice(1)}} : row;
+    });
+    return asText({matches,total:rows.length,network:catalog.network,usage:catalog.usage,
+      catalog:'https://chainverdict.xyz/catalog.json'});
+  });
   server.registerTool("payment_info", {
     title: "How to pay for these tools (free)",
     description: "Free. Explains how to call the paid tools on this server: the x402 protocol, the network and asset, the settlement address, and the price of every tool.",
@@ -53,7 +74,7 @@ function buildServer(prices = {}) {
     annotations: RO
   }, async () => asText({
     protocol: "x402",
-    howItWorks: "Call any tool. The server answers HTTP 402 with a payment quote in the payment-required header. Your client signs a USDC transfer authorization, retries with an X-PAYMENT header, and gets the answer. No account, no API key, no signup, and no gas: the facilitator submits the transaction.",
+    howItWorks: "find_service and payment_info are free. Paid tools return an HTTP 402 quote. An authorized x402 v2 client can retry with PAYMENT-SIGNATURE. Direct HTTP prices may differ.",
     network: "Base mainnet (eip155:8453)",
     asset: "USDC",
     settlesTo: process.env.PAY_TO_ADDRESS || "see https://chainverdict.xyz/.well-known/x402.json",
@@ -62,9 +83,11 @@ function buildServer(prices = {}) {
       "Any MCP client that speaks x402; a client without wallet support will see a 402 and cannot complete the call.",
     ],
     prices: Object.fromEntries(
-      Object.entries(PRICE_ROUTE).map(([tool, route]) => [tool, prices[route] || "see /"])
+      Object.keys(PRICE_ROUTE).map(tool => [tool, prices["POST /mcp"]])
     ),
+    freeTools: [...FREE_TOOLS],
     freeToRead: {
+      catalog: "https://chainverdict.xyz/catalog.json",
       methodology: "https://chainverdict.xyz/v1/methodology",
       discovery: "https://chainverdict.xyz/.well-known/x402.json",
       portfolio: "https://pulse.chainverdict.xyz/.well-known/portfolio.json",
@@ -214,9 +237,9 @@ function buildServer(prices = {}) {
 }
 
 // Stateless: fresh server+transport per request (recommended pattern for serverless-style hosting).
-export async function handleMcpRequest(req, res, prices) {
+export async function handleMcpRequest(req, res, prices, catalog) {
   try {
-    const server = buildServer(prices);
+    const server = buildServer(prices,catalog);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => { transport.close(); server.close(); });
     await server.connect(transport);
@@ -228,19 +251,8 @@ export async function handleMcpRequest(req, res, prices) {
   }
 }
 
-// One tool answers without payment.
-//
-// Everything here is x402-gated, which is correct for an agent with a funded
-// wallet and useless for the person who found this server in an MCP registry
-// and added it to a desktop client: they see twenty tools, call one, and get a
-// bare 402 that their client renders as a failure. They never learn that the
-// server works, what it costs, or what x402 is. A registry listing whose every
-// tool fails on first use is worse than no listing.
-//
-// payment_info is free, deterministic, and generated from the same PRICES map
-// the payment middleware charges from, so it cannot quote a rate that is not
-// the rate.
-export const FREE_TOOLS = new Set(["payment_info"]);
+// Only these read-only lookups are free. Keep executions behind the MCP gate.
+export const FREE_TOOLS = new Set(["payment_info","find_service"]);
 
 export const isPaidMcpCall = (body) =>
   body?.method === "tools/call" && !FREE_TOOLS.has(body?.params?.name);

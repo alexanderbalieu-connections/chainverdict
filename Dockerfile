@@ -5,6 +5,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY apps/traderails/package*.json ./apps/traderails/
 RUN npm ci --prefix apps/traderails --omit=dev --ignore-scripts --no-audit --no-fund
 COPY src ./src
+COPY skills/chainverdict/SKILL.md ./skills/chainverdict/SKILL.md
 COPY scripts ./scripts
 COPY apps/traderails ./apps/traderails
 ENV NODE_ENV=production
