@@ -37,6 +37,12 @@ test('task search covers public operations and distinguishes POST from GET witho
     'IMO vessel':'imo/validate','GS1 decode POST':'gs1/decode','batch validate':'batch/validate'})){
     assert.ok(matchTasks(resources,q).some(r=>r.exampleUrl.includes('/v1/'+suffix)),q);
   }
+  for (const [q, path] of [['GTIN barcode','/v1/gtin/validate'], ['IMO vessel','/v1/imo/validate'],
+    ['bulk validation','/v1/batch/validate'], ['batch GTIN','/v1/batch/validate'],
+    ['IMO duplicates','/v1/batch/validate'], ['GS1 batch','/v1/gs1/decode']]) {
+    const [first] = matchTasks(resources,q);
+    assert.equal(new URL(first.exampleUrl).pathname,path,q);
+  }
   assert.equal(matchTasks(resources,'sanctions screening').length,0);
   assert.deepEqual(matchTasks(resources,'GS1 decode').map(x=>x.method).sort(),['GET','POST']);
   assert.equal(matchTasks(resources,'GS1 decode POST')[0].exampleBody.data,'(01)04006381333931(17)261231(10)LOT1');

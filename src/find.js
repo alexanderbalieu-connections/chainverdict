@@ -1,15 +1,22 @@
-// Search stays in the browser. Display examples as text only.
+// Shared by the browser and the free MCP tool. Never fetch a user-supplied URL.
+const batchPath = '/v1/batch/validate';
 export function matchTasks(entries, query) {
   const tokens = s => (s.toLowerCase().match(/[a-z0-9]+/g) ?? [])
     .filter(w => !['is','a','an','the','this','on','for','to','of','and','with'].includes(w))
     .map(w => w.startsWith('validat') ? 'validat' : w);
   const words = tokens(query);
   if (!words.length) return [];
-  return entries.filter(item => {
+  const bulk = words.some(w => ['bulk', 'batch', 'list', 'duplicates', 'duplicate'].includes(w));
+  const matches = entries.filter(item => {
     const url = new URL(item.exampleUrl);
     const fields = tokens([item.method,item.service,item.task,url.pathname.split('/').slice(0,4).join('/')].join(' '));
+    if (url.pathname === batchPath) fields.push('batch', 'duplicates');
     return words.every(w => fields.some(field => field.startsWith(w)));
   });
+  // Keep the catalogue's order for equally suitable calls. A single ID should
+  // surface the individual check before the higher-priced import endpoint.
+  const penalty = item => Number((new URL(item.exampleUrl).pathname === batchPath) !== bulk);
+  return matches.sort((a, b) => penalty(a) - penalty(b));
 }
 if (typeof document !== 'undefined') {
   const input = document.getElementById('task-query');
