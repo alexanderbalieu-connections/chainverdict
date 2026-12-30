@@ -1,11 +1,11 @@
 // Companion-service examples use the public quote fixtures. The independent
 // owner check compares each method, price and endpoint against the live manifest.
 const tasks = [
-  ["GET /v1/token/verdict/*","Token safety and scam warning signals on Base"],
+  ["GET /v1/token/verdict/*","Token safety on Base · Is this token a scam? Check warning signals"],
   ["GET /v1/wallet/dossier/*","Wallet risk and address activity on Base"],
   ["GET /v1/verify/payment/*","Verify a payment on Base and reconcile USDC transfers"],
   ["GET /v1/verify/token/*","Match a token symbol or address against the Base registry"],
-  ["GET /v1/security/email/*","Email authentication and SPF DMARC checks"],
+  ["GET /v1/security/email/*","Email SPF DMARC checks and optional DKIM lookup"],
   ["GET /v1/security/tls/*","TLS certificate check and expiry"],
   ["GET /v1/security/typosquat/*","Lookalike domain and typosquatting signals"],
   ["GET /v1/validate/iban/*","IBAN validation and bank account format"],
@@ -59,5 +59,7 @@ export function catalog(prices, examples) {
   });
   return { schema:'chainverdict.catalog.v1', network:'eip155:8453',
     usage:'Examples for unsigned x402 quotes. POST examples require application/json. Check the actual quote, input and recipient before authorizing any payment.',
+    attribution:{optionalHeader:'X-ChainVerdict-Source',values:['bazaar','402index','x402scan','x402apis','agent402','agentcash','mcp','skill','website','github','glama','payapi','nitrograph','mcptry'],
+      usage:'Optional on the paid retry. Use only a known source of discovery. Omit when unknown or for privacy. No identifiers.'},
     resources };
 }

@@ -48,6 +48,7 @@ if (typeof document !== 'undefined') {
         d.append(text('p',r.service+' · Example for an unsigned price check'));
         d.append(text('code',r.method+' '+r.exampleUrl));
         if (r.exampleBody) d.append(text('pre','Content-Type: application/json\n'+JSON.stringify(r.exampleBody,null,2)));
+        d.append(text('p','Optional referral header for calls found here: X-ChainVerdict-Source: website. Omit for privacy.'));
         const link = text('a','API reference');
         link.href = new URL('/openapi.json',r.exampleUrl).href;
         d.append(text('p',''));

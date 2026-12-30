@@ -1,3 +1,4 @@
+import { channelHint } from './channel.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { paidRouteMatchers } from './paid-route-matchers.js';
 
@@ -33,7 +34,9 @@ export function settlementEvidence({ service, routeKeys, onRecord = () => {}, lo
           ? 'settled_response_finished' : 'settled_response_failed_or_aborted' };
       // Only a fixed product label. Never record item values, row counts or free-form input.
       if (ctx.product) record.product = ctx.product;
-      try { onRecord(record); } catch { /* Keep stdout recovery independent. */ }
+      // Preserve source hints in the private buffer only. Public responses and
+      // fallback stdout logs keep their existing shape.
+      try { onRecord(ctx.hint ? { ...record, ...ctx.hint } : record); } catch { /* Keep stdout recovery independent. */ }
       log(JSON.stringify(record));
     } catch { /* Evidence must never interrupt payment or delivery. */ }
   };
@@ -42,6 +45,9 @@ export function settlementEvidence({ service, routeKeys, onRecord = () => {}, lo
       const route = routes.find(r => req.method === r.method && r.pattern.test(req.path));
       if (!route) return next();
       const ctx = { route: route.key };
+      if (req.headers?.['payment-signature'] || req.headers?.['x-payment']) {
+        try { ctx.hint = channelHint(req.headers); } catch { /* Optional metadata. */ }
+      }
       if (route.key === 'POST /v1/batch/validate' && Array.isArray(req.body?.items) &&
           req.body.items.length <= 500) {
         const types = new Set(req.body.items.map(it => typeof it?.type === 'string' ? it.type.toLowerCase() : ''));

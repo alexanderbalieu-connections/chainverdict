@@ -65,6 +65,8 @@ function buildServer(prices, catalog) {
       return tool ? {...row,mcpAlternative:{name:tool[0],priceUSDC:prices["POST /mcp"].slice(1)}} : row;
     });
     return asText({matches,total:rows.length,network:catalog.network,usage:catalog.usage,
+      optionalHeaders:{'X-ChainVerdict-Source':'mcp'},
+      attribution:'Optional for a direct HTTP call found through this tool. Omit for privacy. When supplied, retain on the paid retry. Never required for checkout.',
       catalog:'https://chainverdict.xyz/catalog.json'});
   });
   server.registerTool("payment_info", {

@@ -14,7 +14,7 @@ export function paidCors(routeKeys) {
     if (!preflight) return next();
 
     res.set('Access-Control-Allow-Methods', method);
-    res.set('Access-Control-Allow-Headers', 'Content-Type, PAYMENT-SIGNATURE, X-PAYMENT');
+    res.set('Access-Control-Allow-Headers', 'Content-Type, PAYMENT-SIGNATURE, X-PAYMENT, X-ChainVerdict-Source');
     res.set('Access-Control-Max-Age', '600');
     res.vary('Access-Control-Request-Method');
     return res.sendStatus(204);

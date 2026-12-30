@@ -158,7 +158,7 @@ const BAZAAR_ROUTES = {
 // `d` fields above, which describe the path PARAMETER, not the route.
 const ROUTE_DESCRIPTIONS = {
   "GET /v1/token/verdict/*":
-    "Base ERC-20 token safety check. A contract address yields a heuristic verdict, score and reasons based on bytecode, ownership and token metadata. No trade simulation, scam guarantee or audit.",
+    "Is this token a scam? Check a Base ERC-20 contract for token safety warning signs using bytecode, ownership and metadata. Returns a heuristic score, verdict and reasons. No trade simulation or audit. It cannot certify safety or detect every scam.",
   "GET /v1/wallet/dossier/*":
     "Base wallet risk profile for a payer or recipient. Reports account type, ETH balance, transaction count, activity band and behavioural flags. Activity cannot verify identity or intent.",
   "GET /v1/verify/payment/*":
@@ -166,7 +166,7 @@ const ROUTE_DESCRIPTIONS = {
   "GET /v1/verify/token/*":
     "Resolve a token symbol or contract address to the canonical Base contract, so an agent swapping or accepting 'USDC' gets the real one. Catches lookalike and impostor contracts sharing a symbol.",
   "GET /v1/validate/iban/*":
-    "Validate an IBAN structurally: country length rules, character set and the ISO 7064 mod-97 check. Deterministic. A structurally valid IBAN is not proof the account exists, is open, or belongs to the party you are paying.",
+    "IBAN validation for bank transfer forms and payment files. Check the country length, character format and MOD 97 checksum of one international bank account number. Does not verify ownership or whether an account is open.",
   "GET /v1/validate/vat/*":
     "Validate an EU VAT number's structure and per-country check digits. Format only — no VIES lookup, so it does not confirm the registration is active or belongs to the named trader.",
   "GET /v1/validate/bic/*":
@@ -178,7 +178,7 @@ const ROUTE_DESCRIPTIONS = {
   "POST /v1/batch/validate":
     "Check up to 500 identifiers per import. GTIN barcode check digits and duplicate detection across UPC, EAN and GTIN-14. Vessel imports support duplicate detection and check digits for seven-digit IMO ship numbers. Each item has a type and text value. Also supports IBAN, VAT, BIC, LEI and ISIN. Structural checks only.",
   "GET /v1/security/email/*":
-    "Email SPF and DMARC checks for a domain using live DNS. Optional DKIM selector lookup. Records alone cannot verify the sender of a particular message.",
+    "Check email SPF and DMARC records for a domain using live DNS. Supply a DKIM selector for an optional key lookup. These records cannot prove who sent a particular message.",
   "GET /v1/security/tls/*":
     "TLS certificate check for a hostname. Reports certificate issuer, expiry, authorization status and protocol at the time of the check.",
   "GET /v1/security/typosquat/*":
@@ -194,7 +194,7 @@ const ROUTE_DESCRIPTIONS = {
   "GET /v1/data/supply/*":
     "Total and circulating supply for an ERC-20 on Base, read live from chain with decimals applied and the block height returned.",
   "GET /v1/data/gas":
-    "Base gas price and fee estimates for transaction planning. Current block and base fee, recent range and priority fee estimates when available. L2 execution only. L1 data fees are excluded.",
+    "Base gas price and fee estimates for L2 execution. Check the gas price Base applications can use for transaction planning. Read the current block, base fee and recent range with priority fee estimates when available. Covers Base layer 2 execution only. Excludes L1 data fees.",
   "GET /v1/data/block":
     "Latest Base block: number, timestamp and hash. The cheapest call on the service — useful as a liveness and connectivity check.",
 };

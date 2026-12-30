@@ -30,3 +30,7 @@ A 402 response gives a quote. A 400 or 422 means the input needs review. Replace
 ## Use from MCP
 
 The Streamable HTTP server is https://chainverdict.xyz/mcp. The free `find_service` tool accepts a short task such as `GS1 decode POST`, `HS code` or `API uptime`. The free `payment_info` tool lists MCP prices. Direct HTTP and MCP prices may differ. TradeRails, Pulse and batch calls are direct HTTP operations.
+
+## Optional source reporting
+
+If the buyer chooses to share how they found a direct HTTP call, send the header `X-ChainVerdict-Source` on the paid retry. For example, use `skill` for this guide, or `402index` only if that directory actually supplied the result. See the catalogue for accepted labels. Omit for privacy or when unknown. Never send a personal identifier or an account token. This has no effect on access, price or payment approval.

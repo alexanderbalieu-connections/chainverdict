@@ -110,3 +110,37 @@ test('payment attempts expose only fixed categories, never facilitator details',
   assert.deepEqual(events.map(x=>x.reason),['signature','funds','before_sdk_result']);
   assert.doesNotMatch(JSON.stringify(events),/SECRET|PRIVATE|insufficient_funds/);
 });
+
+test('referral reporting is bounded, private and separate from checkout', async () => {
+  const events=[], logs=[];
+  const evidence=settlementEvidence({service:'test',routeKeys:['GET /paid/*'],onRecord:r=>events.push(r),log:s=>logs.push(s)});
+  let settle;
+  evidence.attach({onAfterSettle(fn){settle=fn;}});
+  async function send(headers) {
+    const res=new EventEmitter();
+    res.statusCode=200;res.headersSent=true;
+    await evidence.middleware({method:'GET',path:'/paid/code',headers:{...headers,'payment-signature':'test'}},res,async()=>{
+      await settle({result});res.emit('finish');
+    });
+    return events.at(-1);
+  }
+  assert.equal((await send({'x-chainverdict-source':'402index'})).channel,'402index');
+  const r=await send({referer:'https://www.x402scan.com/resource?secret=PRIVATE'});
+  assert.equal(r.channel,'x402scan');
+  assert.equal(r.channelEvidence,'origin');
+  for(const headers of [
+    {'x-chainverdict-source':'402index, agentcash'},
+    {referer:'https://x402scan.com.invalid.com'},
+    {referer:'https://private@x402scan.com/'},
+    {'x-chainverdict-source':'bazaar',origin:'https://agent402.tools'},
+    {origin:'https://agent402.tools',referer:'https://x402apis.com/'},
+    {'user-agent':'agentcash-cli'},
+    {'x-chainverdict-source':'__proto__'},
+    {'x-chainverdict-source':'PRIVATE'}]){
+    const item=await send(headers);
+    assert.equal(item.channel,undefined);
+    assert.equal(item.outcome,'settled_response_finished');
+  }
+  assert.doesNotMatch(JSON.stringify(events),/PRIVATE|secret=|x402scan.com/);
+  assert.doesNotMatch(JSON.stringify(logs),/channel|402index|x402scan/);
+});

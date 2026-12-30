@@ -150,3 +150,7 @@ Run `npm ci` before `npm test` or `npm start`. Dependencies are installed from
 `package-lock.json`; `node_modules/` is local-only and is not stored in Git.
 Never commit environment files or signing keys. Live reads can change with
 upstream state; signed responses authenticate the statement, not its accuracy.
+
+### Optional referral label
+
+Callers can opt in by including `X-ChainVerdict-Source` on the paid retry. Use the actual discovery source only, such as `402index`, `agentcash`, `x402scan`, `x402apis`, `agent402` or `bazaar`. The [catalogue](https://chainverdict.xyz/catalog.json) lists the supported labels. Leave the header out for privacy or if the source is unknown. A label never changes a quote or grants access. Do not send customer IDs, wallet information or URLs in this field. Revenue reports treat labels and recognised referring sites as unverified indications.
