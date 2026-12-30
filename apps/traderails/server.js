@@ -20,6 +20,7 @@ import {
   validateGtin, computeGtinCheckDigit, validateSscc, validateContainer, validateImo,
 } from './src/identifiers.js';
 import { lookupPrefix, decodeGs1 } from './src/gs1.js';
+import { paidOperation } from '../../src/lib/paid-operation.js';
 import { mirror402Body } from '../../src/lib/mirror-402.js';
 import { classifyHs } from './src/hs.js';
 import { Signer } from './src/sign.js';
@@ -58,7 +59,7 @@ export function createApp(config = {}) {
   // no credentials, no side effects — nothing here to protect.
   const PUBLIC_DOCS = new Set([
     '/', '/openapi.json', '/llms.txt', '/health', '/robots.txt', '/sitemap.xml', '/retirement.json',
-    '/.well-known/x402.json', '/.well-known/signing-key.json',
+    '/.well-known/x402', '/.well-known/x402.json', '/.well-known/signing-key.json',
   ]);
   app.use((req, res, next) => {
     if (!PUBLIC_DOCS.has(req.path)) return next();
@@ -263,6 +264,11 @@ function bzExt(route) {
     res.json(signer.wellKnown());
   });
 
+  app.get('/.well-known/x402', (_req, res) => res.json({
+    version: 1,
+    resources: retired ? [] : Object.keys(ROUTE_TABLE).filter(r => r.startsWith('GET ')).map(r =>
+      'https://trade.chainverdict.xyz' + r.slice(4) + '?' + new URLSearchParams(BZ[r].in)),
+  }));
   app.get('/.well-known/x402.json', (req, res) => {
     res.json({
       x402Version: 2,
@@ -309,6 +315,19 @@ Pure public-spec math (GS1 General Specifications, ISO 6346, IMO): deterministic
   app.get('/openapi.json', (req, res) => {
     const document = openapi(prices);
     document['x-lifecycle'] = lifecycle;
+    document.info['x-guidance'] = 'Check logistics identifiers or request four-digit HS suggestions. Use a real supported product description for q. Prices in USDC on Base. Check coverage before payment.';
+    for (const [route, meta] of Object.entries(ROUTE_TABLE)) {
+      const [method, path] = route.split(' ');
+      const op = document.paths[path][method.toLowerCase()];
+      Object.assign(op, paidOperation(route, prices[meta.price]));
+      op.description ??= meta.description;
+      op.responses[402] ??= { description: 'Payment required (x402 v2)' };
+      for (const param of op.parameters ?? []) {
+        const sample = BZ[route].in?.[param.name];
+        if (sample !== undefined) param.example ??= sample;
+      }
+      if (op.requestBody) op.requestBody.content['application/json'].example = BZ[route].body;
+    }
     if (retired) { document.paths = {}; document.info.description = lifecycle.message; }
     res.json(document);
   });

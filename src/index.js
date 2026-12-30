@@ -13,6 +13,7 @@ import { ExactEvmScheme } from "@x402/evm/exact/server";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { createFacilitatorConfig } from "@coinbase/x402";
 import { declareDiscoveryExtension } from "@x402/extensions/bazaar";
+import { paidOperation } from './lib/paid-operation.js';
 import { validateGtin } from "../apps/traderails/src/identifiers.js";
 import { validateIBAN, validateVAT, validateBIC } from "./lib/validators.js";
 import { tokenVerdict, walletDossier } from "./lib/chain.js";
@@ -64,7 +65,7 @@ app.use((req, res, next) => {
 // credentials and no side effects; there is nothing here to protect.
 const PUBLIC_DOCS = new Set([
   "/", "/compare/history.json", "/openapi.json", "/llms.txt", "/health", "/robots.txt", "/sitemap.xml",
-  "/.well-known/x402.json", "/v1/methodology",
+  "/.well-known/x402", "/.well-known/x402.json", "/v1/methodology",
 ]);
 app.use((req, res, next) => {
   if (!PUBLIC_DOCS.has(req.path)) return next();
@@ -455,6 +456,14 @@ Identifier GET routes put the submitted value in the URL. URLs can appear in bro
 - Response signing key (Ed25519, all /v1/* responses signed): https://chainverdict.xyz/.well-known/signing-key.json
 - Cached same-operator quality attestation (Ed25519-signed; automatic refresh is off, inspect expiry): https://pulse.chainverdict.xyz/v1/attestations/latest?url=https://chainverdict.xyz/v1/data/block
 `));
+app.get("/.well-known/x402", (_req, res) => res.json({
+  version: 1,
+  resources: Object.keys(PRICES).filter(route => route.startsWith("GET ")).map(route => {
+    const meta = BAZAAR_ROUTES[route];
+    const path = route.slice(4);
+    return "https://chainverdict.xyz" + (meta?.p ? path.replace("*", encodeURIComponent(meta.ex)) : path);
+  }),
+}));
 app.get("/.well-known/x402.json", (_req, res) => res.json({
   x402Version: 2,
   name: "ChainVerdict",
@@ -592,7 +601,7 @@ function openapiSpec() {
   };
   return {
     openapi: "3.0.3",
-    info: { title: "ChainVerdict API", version: "2.0.0", contact: { email: "contact@chainverdict.xyz" },
+    info: { "x-guidance": "Check Base tokens, wallets, gas and payments, or POST up to 500 identifiers to /v1/batch/validate for barcode duplicates and structural checks. Prices in USDC on Base. Inspect HTTP 402 before authorizing a retry.", title: "ChainVerdict API", version: "2.0.0", contact: { email: "contact@chainverdict.xyz" },
       description: "Evidence-backed checks for autonomous agents before moving money or trusting a counterparty. Every paid response includes an _evidence object (checks performed, data sources, freshness, an ordinal assurance level, limitations, recommended action) and is Ed25519-signed. Methodology: /v1/methodology. Informational signals only - not regulated financial, legal or compliance advice. Billing is per call in USDC on Base (x402); unpaid requests receive HTTP 402 with payment requirements." },
     servers: [{ url: "https://chainverdict.xyz" }],
     paths: Object.fromEntries(Object.entries(PRICES).filter(([r]) => r !== "POST /mcp").map(([route, price]) => {
@@ -609,11 +618,16 @@ function openapiSpec() {
       };
       const oaPath = RENAME[path] || path;
       const op = {
+        ...paidOperation(route, price),
+        description: ROUTE_DESCRIPTIONS[route] || BAZAAR_ROUTES[route]?.d,
         summary: `${path} — ${price} USDC per call via x402`,
         parameters: PARAMS[oaPath] || [{ name: "format", in: "query", required: false, description: "Response format (json)", schema: { type: "string", enum: ["json"], default: "json" }, example: "json" }],
         responses: { 200: { description: "JSON result", content: { "application/json": { schema: { type: "object", additionalProperties: true } } } }, 400: { description: "Malformed path input or unresolved placeholder; rejected before payment" }, 402: { description: "Payment required (x402 v2)" } }
       };
-      if (BODIES[oaPath]) op.requestBody = BODIES[oaPath];
+      if (BODIES[oaPath]) {
+        op.requestBody = BODIES[oaPath];
+        op.requestBody.content["application/json"].example = BAZAAR_ROUTES[route].body;
+      }
       return [oaPath, { [method.toLowerCase()]: op }];
     }))
   };

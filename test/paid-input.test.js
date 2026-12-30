@@ -43,3 +43,23 @@ test('every Express GET path parameter has prepayment metadata coverage',async t
   }
  }
 });
+
+test('discovery advertises the price and a concrete input for every paid HTTP operation',async t=>{
+  const srv=app.listen(0);
+  await new Promise(resolve=>srv.once('listening',resolve));
+  t.after(()=>srv.close());
+  const get=async path=>(await fetch('http://127.0.0.1:'+srv.address().port+path)).json();
+  const api=await get('/openapi.json');
+  const doc=await get('/.well-known/x402.json');
+  const examples=await get('/.well-known/x402');
+  assert.deepEqual(examples.resources,doc.resources.filter(r=>r.method==='GET').map(r=>r.exampleUrl));
+  assert.ok(api.info['x-guidance']);
+  for(const item of doc.resources){
+    const path=Object.keys(api.paths).find(p=>p.replace(/\{[^}]+\}/g,'*')===item.path);
+    const op=api.paths[path][item.method.toLowerCase()];
+    assert.equal(op['x-payment-info'].price.amount,item.price.slice(1));
+    assert.deepEqual(op['x-payment-info'].protocols,[{x402:{}}]);
+    assert.ok(op.responses[402]);
+    if(item.method==='POST')assert.deepEqual(op.requestBody.content['application/json'].example,item.exampleBody);
+  }
+});

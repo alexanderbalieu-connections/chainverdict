@@ -63,3 +63,17 @@ test('every advertised paid route is actually registered and priced', async () =
     }
   } finally { srv.close(); }
 });
+
+test('directory metadata matches TradeRails prices and shows usable inputs',async t=>{
+  const {srv,base}=await boot();
+  t.after(()=>srv.close());
+  const doc=await get(base,'/.well-known/x402.json');
+  const api=await get(base,'/openapi.json');
+  assert.deepEqual((await get(base,'/.well-known/x402')).resources,doc.endpoints.filter(r=>r.method==='GET').map(r=>r.exampleUrl));
+  for (const {method,path,price} of doc.endpoints) {
+    const op=api.paths[path][method.toLowerCase()];
+    assert.ok(op.responses[402]);
+    assert.equal(op['x-payment-info'].price.amount,price.slice(1));
+    for (const p of op.parameters??[]) if(p.required) assert.ok(p.example);
+  }
+});
