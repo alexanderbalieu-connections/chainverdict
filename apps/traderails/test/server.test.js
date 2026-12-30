@@ -66,12 +66,19 @@ test('paid mode: paid routes return HTTP 402 with a valid offer', async (t) => {
 
   const res = await fetch(`${base}/v1/gtin/validate?code=4006381333931`);
   assert.equal(res.status, 402);
-  for (const [query, status] of [['',400],['?q=tablet',422],['?q=steam+turbine',422],['?q=coffee&limit=-1',400],['?q=a&q=b',400],['?q=cotton+t-shirt',402],['?description=running+shoes',402]]) {
+  for (const [query, status] of [['',402],['?q=',400],['?limit=1',400],['?bogus=1',400],['?q=tablet',422],['?q=steam+turbine',422],['?q=coffee&limit=-1',400],['?q=a&q=b',400],['?q=cotton+t-shirt',402],['?description=running+shoes',402]]) {
     const result = await fetch(base + '/v1/hs/classify' + query);
     assert.equal(result.status,status,query);
     assert.equal(result.headers.has('payment-required'),status===402);
     assert.equal(result.headers.get('access-control-allow-origin'), '*');
   }
+  const discovery = await fetch(base+'/v1/hs/classify');
+  const body = await discovery.json();
+  assert.deepEqual(body, JSON.parse(Buffer.from(discovery.headers.get('payment-required'),'base64')));
+  assert.equal(body.extensions.bazaar.info.input.queryParams.q, 'running shoes');
+  assert.match(body.resource.description,/before signing/);
+  assert.match(discovery.headers.get('link'), /running%20shoes/);
+  assert.equal(discovery.headers.get('cache-control'),'no-store');
   const doc = await (await fetch(base+'/.well-known/x402.json')).json();
   for (const route of doc.endpoints.filter(r => r.method==='GET')) {
     const u = new URL(route.exampleUrl);
@@ -102,6 +109,11 @@ test('HS check stops unsupported payments and returns a signed result through th
   const offer = JSON.parse(Buffer.from(quote.headers.get('payment-required'),'base64').toString());
   const payment = {x402Version:2,resource:offer.resource,accepted:offer.accepts[0],payload:{signature:'synthetic',authorization:{from:payer}}};
   const headers = {'payment-signature':Buffer.from(JSON.stringify(payment)).toString('base64')};
+  for (const key of ['payment-signature','x-payment']) {
+    const bare = await fetch(path.split('?')[0],{headers:{[key]:headers['payment-signature']}});
+    assert.equal(bare.status,400);
+    assert.ok(!bare.headers.has('payment-required'));
+  }
   assert.equal((await fetch(path+'portable+charger',{headers})).status,422);
   assert.equal(verified,0);
   assert.equal(settled,0);

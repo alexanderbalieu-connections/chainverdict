@@ -399,7 +399,7 @@ Replace url with each percent-encoded endpoint. Inspect the unpaid 402 quote bef
 Compare verdict.metrics.probes, firstProbeTs and lastProbeTs before comparing availability and latencyP95Ms. Review verdict.flags for payment changes. Sparse or disjoint samples are inconclusive. Prepayment observations cannot establish paid delivery.
 ## Find candidate Harmonized System headings
 GET https://trade.chainverdict.xyz/v1/hs/classify?q=cotton%20t-shirt
-Replace q with an English goods description. The 35-heading subset uses keyword matches. Invalid input returns 400 and unsupported descriptions return 422 before payment. Review the 402 offer before a paid retry. Confirm the heading against the applicable tariff before filing.
+The bare HS URL advertises terms only. Before signing, supply q with an English goods description and request a new quote. The 35-heading subset uses keyword matches. Invalid input returns 400 and unsupported descriptions return 422 before payment. Review the 402 offer before a paid retry. Confirm the heading against the applicable tariff before filing.
 TradeRails is active with no scheduled retirement. Lifecycle notice at https://trade.chainverdict.xyz/retirement.json
 
 ## Input privacy

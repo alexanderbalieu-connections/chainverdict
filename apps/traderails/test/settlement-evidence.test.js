@@ -92,3 +92,18 @@ test('abort before response headers does not invent HTTP 200', async () => {
   await request(p, async res => { res.headersSent=false; await settle({result}); res.emit('close'); });
   assert.equal(logs[0].httpStatus,null); assert.equal(logs[0].responseFinished,false);
 });
+
+test('payment attempts expose only fixed categories, never facilitator details', async () => {
+  const events = [], hooks = {};
+  const pay = settlementEvidence({ service:'test',routeKeys:['GET /paid/*'],logAttempt:s=>events.push(JSON.parse(s)) });
+  pay.attach(Object.fromEntries(['onAfterVerify','onVerifyFailure','onAfterSettle','onSettleFailure'].map(k=>[k,fn=>{hooks[k]=fn;}])));
+  await request(pay, async res=>{
+    await hooks.onAfterVerify({result:{isValid:false,invalidReason:'invalid_exact_evm_signature PRIVATE'}});
+    await hooks.onVerifyFailure({error:Error('SECRET')});
+    res.statusCode=402;res.emit('finish');
+  });
+  await request(pay,async res=>{await hooks.onSettleFailure({error:{errorReason:'insufficient_funds PRIVATE'}});res.emit('finish');});
+  await request(pay,res=>res.emit('finish'));
+  assert.deepEqual(events.map(x=>x.reason),['signature','funds','before_sdk_result']);
+  assert.doesNotMatch(JSON.stringify(events),/SECRET|PRIVATE|insufficient_funds/);
+});

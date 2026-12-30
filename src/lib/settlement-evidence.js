@@ -4,6 +4,20 @@ import { paidRouteMatchers } from './paid-route-matchers.js';
 // Private operational evidence, not a public customer/revenue counter. Independent
 // services vendor this small module deliberately; keep its regression tests aligned.
 // Transaction hashes can reveal the payer and amount on-chain: keep logs private.
+// Never log arbitrary facilitator text, signatures, addresses or query strings.
+function category(value) {
+  if (typeof value !== 'string') return 'unspecified';
+  const code = value.toLowerCase();
+  if (/insufficient|balance|funds/.test(code)) return 'funds';
+  if (/expired|valid_before|valid_after|validbefore|validafter|too_early/.test(code)) return 'validity_window';
+  if (/nonce|already_used|replay/.test(code)) return 'nonce';
+  if (/signature|signer/.test(code)) return 'signature';
+  if (/mismatch|asset|amount|recipient|pay_to|network|scheme/.test(code)) return 'terms';
+  if (/timeout|timedout|rate_limit|unavailable/.test(code)) return 'transport';
+  if (/invalid_payload|malformed|decode/.test(code)) return 'format';
+  return 'unspecified';
+}
+
 export function settlementEvidence({ service, routeKeys, onRecord = () => {}, log = console.log, logAttempt = () => {}, now = () => new Date().toISOString() }) {
   const context = new AsyncLocalStorage();
   const routes = paidRouteMatchers(routeKeys);
@@ -37,7 +51,8 @@ export function settlementEvidence({ service, routeKeys, onRecord = () => {}, lo
           try {
             logAttempt(JSON.stringify({ event: 'chainverdict.payment-attempt.v1', at: now(), service,
               route: ctx.route, paymentHeader, httpStatus: ctx.status, responseFinished: outcome === 'finish',
-              verify: ctx.verify ?? 'not_observed', settle: ctx.settle ?? 'not_observed' }));
+              verify: ctx.verify ?? 'not_observed', settle: ctx.settle ?? 'not_observed',
+              reason: ctx.reason ?? (!ctx.verify && !ctx.settle ? 'before_sdk_result' : null) }));
           } catch { /* Operational logging must not affect checkout. */ }
         }
       };
@@ -46,15 +61,17 @@ export function settlementEvidence({ service, routeKeys, onRecord = () => {}, lo
       return context.run(ctx, next);
     },
     attach(server) {
-      const mark = (stage, outcome) => {
+      const mark = (stage, outcome, reason) => {
         const ctx = context.getStore();
-        if (ctx) ctx[stage] = outcome;
+        if (!ctx) return;
+        ctx[stage] = outcome;
+        if (outcome === 'failed' && (!ctx.reason || ctx.reason === 'unspecified')) ctx.reason = category(reason);
       };
-      server.onAfterVerify?.(async ({ result }) => { mark('verify', result?.isValid ? 'passed' : 'failed'); });
-      server.onVerifyFailure?.(async () => { mark('verify', 'failed'); });
-      server.onSettleFailure?.(async () => { mark('settle', 'failed'); });
+      server.onAfterVerify?.(async ({ result }) => mark('verify', result?.isValid ? 'passed' : 'failed', result?.invalidReason));
+      server.onVerifyFailure?.(async ({error} = {}) => mark('verify', 'failed', error?.invalidReason ?? error?.code));
+      server.onSettleFailure?.(async ({error} = {}) => mark('settle', 'failed', error?.errorReason ?? error?.code));
       server.onAfterSettle(async ({ result }) => {
-        mark('settle', result?.success ? 'passed' : 'failed');
+        mark('settle', result?.success ? 'passed' : 'failed', result?.errorReason);
         const ctx = context.getStore();
         if (!result?.success || !/^0x[0-9a-fA-F]{64}$/.test(result.transaction || '') ||
             !/^eip155:\d+$/.test(result.network || '')) return;

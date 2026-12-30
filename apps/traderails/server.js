@@ -20,6 +20,7 @@ import {
   validateGtin, computeGtinCheckDigit, validateSscc, validateContainer, validateImo,
 } from './src/identifiers.js';
 import { lookupPrefix, decodeGs1 } from './src/gs1.js';
+import { mirror402Body } from '../../src/lib/mirror-402.js';
 import { classifyHs } from './src/hs.js';
 import { Signer } from './src/sign.js';
 import { buildEvidence, methodologyDocument, METHODOLOGY_VERSION } from './src/evidence.js';
@@ -112,7 +113,7 @@ const ROUTE_TABLE = {
   'GET /v1/imo/validate':       { price: 'identifier', description: 'Validate an IMO ship identification number check digit.' },
   'GET /v1/gs1/decode':         { price: 'decode',     description: 'Decode a GS1 element string / GS1-128 / DataMatrix AI payload into structured fields (GTIN, batch, expiry, serial, weights) with per-AI validation. Accepts human "(01)...(17)..." or raw FNC1 form.' },
   'POST /v1/gs1/decode':        { price: 'decode',     description: 'Decode a GS1 element string (POST body { data }).' },
-  'GET /v1/hs/classify':        { price: 'hs',         description: 'Deterministic HS-code triage: ranked candidate headings with matching phrases and short summaries, GRI note and broker disclaimer. Not a customs ruling.' },
+  'GET /v1/hs/classify':        { price: 'hs',         description: 'HS code classification for goods. Supply q before signing, e.g. ?q=running%20shoes. A bare URL is for discovery only. Signed four-digit suggestions with match reasons, not a customs ruling.' },
 };
 // ---- Bazaar discovery -----------------------------------------------------
 // The CDP facilitator only catalogs a route that declares extensions.bazaar.
@@ -161,6 +162,14 @@ function bzExt(route) {
 
   // Resolve coverage before the SDK can request a signature or settle a charge.
   if (!retired) app.get('/v1/hs/classify', (req, res, next) => {
+    // The catalogue checks the path without parameters. Only unsigned, queryless
+    // discovery can reach the SDK here. Never infer an item from a paid retry.
+    if (paidMode && !req.originalUrl.includes('?') &&
+        req.get('payment-signature') === undefined && req.get('x-payment') === undefined) {
+      res.set('Cache-Control', 'no-store');
+      res.set('Link', '<https://trade.chainverdict.xyz/v1/hs/classify?q=running%20shoes>; rel="example"');
+      return next();
+    }
     const {q, description, limit} = req.query;
     const text = q ?? description;
     if (typeof text !== 'string' || !text.trim() || text.length > 512 ||
@@ -209,6 +218,7 @@ function bzExt(route) {
     }
     const declared = Object.values(routes).filter(r => r.extensions?.bazaar).length;
     log(`bazaar discovery declared on ${declared}/${Object.keys(routes).length} routes`);
+    app.use(mirror402Body());
     app.use(paymentMiddleware(routes, resourceServer, undefined, undefined, syncFacilitatorOnStart));
     log(`paid mode: settling to ${payTo} on ${network}`);
   } else {
@@ -229,7 +239,10 @@ function bzExt(route) {
   const decodeHandler = (data, res) => res.json(signed('gs1.decode', decodeGs1(String(data || ''))));
   app.get('/v1/gs1/decode', (req, res) => decodeHandler(req.query.data, res));
   app.post('/v1/gs1/decode', (req, res) => decodeHandler(req.body?.data, res));
-  app.get('/v1/hs/classify', (req, res) => res.json(signed('hs.classify', res.locals.hs)));
+  app.get('/v1/hs/classify', (req, res) => {
+    if (!res.locals.hs) return res.status(400).json({error: 'A supported goods description is required.'});
+    res.json(signed('hs.classify', res.locals.hs));
+  });
 
   }
 
@@ -281,7 +294,7 @@ Pure public-spec math (GS1 General Specifications, ISO 6346, IMO): deterministic
 - GET /v1/imo/validate?code=  (${prices.identifier}) — IMO ship identification number.
 - GET /v1/gs1/decode?data=  (${prices.decode}) — decode GS1 element string / GS1-128 (AIs: GTIN, batch, expiry, serial, weight). Human "(01)...(17)..." or raw FNC1.
 - POST /v1/gs1/decode  (${prices.decode}) — same decode, GS1 payload in a JSON body { data } instead of the query string.
-- GET /v1/hs/classify?q=  (${prices.hs}) — HS-code triage: ranked candidate headings + match reasons + GRI note. Informational, not a customs ruling. Try ?q=running%20shoes without a payment header. 400 means invalid input, 422 means no supported match. Only a 402 quote is eligible for a paid retry.
+- GET /v1/hs/classify?q=  (${prices.hs}) — HS-code triage: ranked candidate headings + match reasons + GRI note. Informational, not a customs ruling. Try ?q=running%20shoes without a payment header. A bare URL advertises terms only. Never sign it. Send q before paying. Invalid input returns 400 and unsupported descriptions return 422.
 
 ## Discovery
 - OpenAPI: /openapi.json
@@ -342,7 +355,7 @@ function openapi(prices) {
       '/v1/gs1/decode': { post: { summary: `Decode GS1 element string, POST body (${prices.decode})`, requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['data'], properties: { data: { type: 'string', example: '(01)04006381333931(17)261231(10)LOT1' } } } } } }, responses: { '200': { description: 'OK' } } }, get: { summary: `Decode GS1 element string (${prices.decode})`, parameters: [{ name: 'data', in: 'query', required: true, schema: { type: 'string' }, example: '(01)04006381333931(17)261231(10)LOT1' }], responses: { '200': { description: 'OK', content: { 'application/json': { schema: { type: 'object', properties: { valid: { type: 'boolean' }, _attestation: { type: 'object' } }, additionalProperties: true } } } } } } },
       '/v1/hs/classify': { get: {
         summary: `Shortlist four-digit HS headings (${prices.hs})`,
-        description: 'Limited English keyword coverage. Send an unpaid request first. A match does not establish a correct customs classification.',
+        description: 'The bare URL advertises payment terms only. Send an unsigned request with q first. A paid retry requires the same supported description. Limited English keyword coverage. A match does not establish a correct customs classification.',
         parameters: [
           { name: 'q', in: 'query', required: true, example: 'running shoes', schema: { type: 'string', minLength: 1, maxLength: 512 } },
           { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 35, default: 5 } },
