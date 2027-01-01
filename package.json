@@ -29,7 +29,10 @@
   },
   "type": "module",
   "overrides": {
-    "axios": "^1.17.1"
+    "axios": "^1.17.1",
+    "viem": {
+      "ws": "8.23.4"
+    }
   },
   "engines": {
     "node": "24.x"
