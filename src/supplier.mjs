@@ -2,7 +2,7 @@
 export const endpoint = 'https://chainverdict.xyz/v1/batch/validate';
 export const productionKey = 'MCowBQYDK2VwAyEAoB3/nQ+ZOGE/c5QaBfSyvZf6OHTFk95VWfi2YAPik58=';
 const encoder = new TextEncoder();
-const canonical = v => Array.isArray(v) ? '[' + v.map(canonical).join(',') + ']' :
+export const canonical = v => Array.isArray(v) ? '[' + v.map(canonical).join(',') + ']' :
   v && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k)+':'+canonical(v[k])).join(',') + '}' : JSON.stringify(v);
 const hex = data => Array.from(new Uint8Array(data), b => b.toString(16).padStart(2,'0')).join('');
 export const digest = async data => hex(await crypto.subtle.digest('SHA-256',encoder.encode(canonical(data))));
@@ -149,6 +149,9 @@ export async function inspectQuote(before,after,plan,body,offer,approvedRecipien
   requireRule(isHex(plan?.salt) && Number.isInteger(plan.floor),'Missing local evidence.');
   const result=await compare(before,after,plan.floor,plan.salt);
   requireRule(canonical(plan)===canonical(result) && canonical(body)===canonical(result.request),'File, policy or request changed.');
+  return inspectBatchOffer(body,offer,approvedRecipient);
+}
+export async function inspectBatchOffer(body,offer,approvedRecipient) {
   requireRule(/^0x[0-9a-f]{40}$/i.test(approvedRecipient) && !/^0x0{40}$/i.test(approvedRecipient),'Pin a recipient independently.');
   requireRule(offer?.x402Version===2 && offer.resource?.url===endpoint && Array.isArray(offer.accepts) &&
     offer.accepts.length===1,'Unexpected resource or ambiguous offer.');
@@ -167,6 +170,12 @@ export async function verifyReview(before,after,saved,receipt,now=Date.now()) {
   requireRule(isHex(saved?.salt) && Number.isInteger(saved?.floor),'Invalid plan.');
   const plan=await compare(before,after,saved.floor,saved.salt);
   requireRule(canonical(saved)===canonical(plan),'Plan or inputs changed.');
+  const {body,signedAt}=await verifyBatchSignature(receipt,now);
+  const expected={...transitions(plan.request),requestHash:await digest(plan.request)};
+  requireRule(canonical(body.supplierReview)===canonical(expected),'Different file pair, policy or result.');
+  return {verified:true,scope:'identifier comparison only',signedAt};
+}
+export async function verifyBatchSignature(receipt,now=Date.now()) {
   const {body,signature,signedAt}=receipt;
   requireRule(typeof signature==='string' && typeof body==='object' && body!==null,'Invalid evidence.');
   const stamp=Date.parse(signedAt);
@@ -175,9 +184,7 @@ export async function verifyReview(before,after,saved,receipt,now=Date.now()) {
   const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   const pub=await crypto.subtle.importKey('spki',bytes(productionKey),'Ed25519',false,['verify']);
   requireRule(await crypto.subtle.verify('Ed25519',pub,bytes(signature),encoder.encode(canonical(body)+'|'+signedAt)),'Invalid signature.');
-  const expected={...transitions(plan.request),requestHash:await digest(plan.request)};
-  requireRule(canonical(body.supplierReview)===canonical(expected),'Different file pair, policy or result.');
-  return {verified:true,scope:'identifier comparison only',signedAt};
+  return {body,signedAt};
 }
 
 if (typeof process!=='undefined' && process.versions?.node && import.meta.main) {

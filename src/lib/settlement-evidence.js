@@ -52,6 +52,7 @@ export function settlementEvidence({ service, routeKeys, onRecord = () => {}, lo
           req.body.items.length <= 500) {
         const types = new Set(req.body.items.map(it => typeof it?.type === 'string' ? it.type.toLowerCase() : ''));
         if (types.has('imo')) ctx.product = types.size === 1 ? 'vessel_import' : 'mixed_import';
+        else if (types.has('reorder_gtin_v1') && req.body.reorderReview) ctx.product = 'reorder_review';
         else if (types.has('supplier_gtin_v1') && req.body.supplierReview) ctx.product = 'supplier_review';
         else if (types.has('gtin')) ctx.product = 'barcode_import';
       }

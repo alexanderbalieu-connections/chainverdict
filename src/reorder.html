@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Purchase order review and supplier price limits | ChainVerdict</title>
+<meta name="description" content="Compare supplier quotes with your selling prices. Find the maximum price per pack after fees and freight. Export a negotiation list. Free and private in your browser.">
+<link rel="canonical" href="https://chainverdict.xyz/reorder">
+<link rel="stylesheet" href="/brand.css"><link rel="stylesheet" href="/reorder.css">
+<script type="module" src="/reorder-ui.js"></script></head>
+<body class="cv-page"><a class="cv-skip" href="#main">Skip to content</a>
+<header class="cv-nav"><a class="cv-wordmark" href="/">ChainVerdict</a><nav aria-label="Main"><a href="#input">Review an order</a><a href="#agent">For agents</a><a href="/#rates">Prices</a></nav></header>
+<main id="main" class="cv-content cv-compare" tabindex="-1">
+<section class="intro">
+<p class="cv-kicker">Purchase order review · Free in your browser</p>
+<h1>Which prices should you renegotiate?</h1>
+<p>Bring a supplier quote and your recent selling prices. See the most you can pay per pack after freight and fees, then download a list of changes to request.</p>
+</section>
+<section id="input" aria-label="Order inputs">
+<div class="toolbar"><h2>Check an order</h2><button id="sample">Try sample order</button></div>
+<p>Files stay on this device. No account, payment or live price feed required.</p>
+<details><summary>Download templates and see how it works</summary>
+<div class="cv-actions"><button id="quotes">Quote CSV</button><button id="prices">Selling prices CSV</button><button id="combined">Combined CSV</button></div>
+<p>The sample has matching rows in a different order and one deliberate pack mismatch. Replace the sample values. Choose one supplier and one market. Use up to 500 rows per file, UTF-8, comma-separated, no embedded commas or line breaks. Keep barcodes as text. Use letters, digits, dot, underscore or hyphen in SKU, starting with a letter or digit.</p>
+<p><strong>Quote</strong> — SKU is your item reference. GTIN is the retail barcode. Pack is units per pack. Packs is the number of packs to buy. Quoted and freight are the cost and inbound freight per pack.</p>
+<p><strong>Selling prices</strong> — Use the corresponding retail barcode, units per pack and an achievable selling price for the same pack. Fees include commissions, outbound shipping and any other variable costs per pack. Enter the observation date as YYYY-MM-DD, today or either of the two previous UTC dates. We use only the offers you supply.</p>
+<p>Use pre-tax amounts in EUR, GBP or USD with up to two decimals. We match by barcode, preserving leading zeros, and hold ambiguous or incompatible rows. Unused selling prices are ignored. Check the actual goods and quantities independently.</p>
+<p><strong>Example</strong> — At €12 retail and a 25% margin, €9 remains for costs. Subtract €0.50 freight and €1 fees. The most you can pay is €7.50. We round down to the cent. With a quote of €8.50, ask for €1 less on each of 100 packs.</p>
+</details>
+<div class="inputs">
+<label>Order format<select id="format"><option value="two">Two CSV files</option><option value="one">One combined CSV</option></select></label>
+<label>Target margin (%)<input type="number" id="margin" min="0" max="99" step="1" value="25" required></label>
+<label><span id="label">Supplier quote</span><input id="order" type="file" accept=".csv,text/csv"></label>
+<label id="second">Selling prices and fees<input id="market" type="file" accept=".csv,text/csv"></label>
+</div>
+<div class="cv-actions"><button id="run" class="cv-primary">Review order</button><button id="clear">Clear files</button></div>
+<noscript>Enable JavaScript or use the offline tool below.</noscript>
+<p id="status" role="status"></p>
+<article id="output" hidden>
+<p id="badge" class="cv-kicker"></p>
+<h2 id="gap"></h2>
+<p id="counts"></p>
+<p>The gap adds up the price cuts needed to reach your target. It excludes held lines. Savings depend on what the supplier agrees to.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Review by line"><table>
+<thead><tr><th>SKU</th><th>Packs</th><th>Quote</th><th>Max per pack</th><th>Order gap</th><th>Next step</th></tr></thead><tbody id="lines"></tbody></table></div>
+<div class="cv-actions"><button id="ask">Download price requests</button><button id="save">Save private report</button></div>
+<p id="requestNote">Price requests include only SKU, pack count, currency, quoted price and requested price. Review before sharing. Nothing is sent to suppliers.</p>
+<details id="proof"><summary>Optional signed report · 0.10 USDC on Base</summary>
+<p>Use this when another reviewer needs to verify who calculated the limits and which figures were used. The free report has the same arithmetic. A signature cannot establish market accuracy, savings or approval to purchase.</p>
+<p id="block"></p><div id="ready">
+<p>Only send a request if you may share the barcodes, quantities, prices, costs, dates and target margin with ChainVerdict. SKUs stay local. Previewing and saving here makes no payment or upload.</p>
+<button id="prepare">Preview signing request</button>
+<div id="prepared" hidden><pre id="preview"></pre><div class="cv-actions"><button id="plan">Save private plan</button><button id="sendFile">Save API request</button></div>
+<p>Keep the plan private. Send only the API request with your x402 client. See <a href="#agent">payment and verification steps</a> below.</p></div></div></details>
+</article>
+</section>
+<section id="agent"><h2>Run before each reorder</h2>
+<p>Download the <a href="/reorder.mjs" download>offline tool</a> and use Node 24. No package install or wallet is needed for local review. Use the same input format as the templates above.</p>
+<pre>node reorder.mjs quote.csv 25 prices.csv &gt; report.json
+node reorder.mjs combined.csv 25 &gt; report.json</pre>
+<p>Exit 2 means review the flagged lines. Exit 1 means the check failed. Exit 0 means the supplied lines fit the limits. Never place orders automatically on this signal.</p>
+<details><summary>Request and verify a signed calculation</summary>
+<p>For a clean, comparable input with no holds, save <a href="/reorder-proof.mjs" download>reorder-proof.mjs</a>, <a href="/supplier.mjs" download>supplier.mjs</a> and reorder.mjs together. Use the same versions for verification. One report covers up to 500 order lines.</p>
+<ol><li>Prepare your plan in the browser or use the modules below. Keep the exact input files and private plan. Recheck before the UTC day changes. The request exposes commercial terms even for a price preview.</li>
+<li>POST only <code>plan.request</code> as JSON to <code>https://chainverdict.xyz/v1/batch/validate</code>. Refuse redirects. Decode the HTTP 402 PAYMENT-REQUIRED value and check it with <code>inspectOrder</code> against a recipient you already trust. Require Base USDC, 100000 atomic units and the exact resource. Inspect again in your wallet and pay only with explicit permission. If the result is lost, stop and reconcile before any retry.</li>
+<li>Save the full 200 JSON as <code>body</code>, X-Signature as <code>signature</code> and X-Signed-At as <code>signedAt</code> in a receipt object. Keep payment evidence separately. Verify within 24 hours. The signature covers the normalized order, calculation and date through a file commitment and request hash. It cannot certify the original source.</li></ol>
+<pre>import { joinQuotes } from './reorder.mjs';
+import { planFor, inspectOrder, verifyOrder } from './reorder-proof.mjs';
+const order = joinQuotes(quoteCSV, pricesCSV);
+const plan = await planFor(order, 25);
+// Use your wallet client for the offer and payment.
+await inspectOrder(order, plan, plan.request, decodedOffer, trustedRecipient);
+// After receiving the signed response
+await verifyOrder(order, plan, receipt);</pre>
+<p><a href="/openapi.json">API specification</a> · <a href="/.well-known/signing-key.json">Signing format</a></p></details>
+</section></main>
+<footer class="cv-footer"><nav><a href="/supplier">Compare supplier files</a><a href="/service-information">Privacy and service information</a><a href="mailto:contact@chainverdict.xyz">Contact</a></nav></footer></body></html>

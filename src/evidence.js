@@ -376,6 +376,11 @@ export function evidenceMiddleware() {
           const h = body.blockNumber ?? body.block ?? body.block_number ?? body.height;
           if (h != null) noteBlockHeight(typeof h === "object" ? h?.number : h);
           const ev = buildEvidence(req.path, body);
+          if (ev && body.reorderReview) {
+            ev.checksPerformed = [...ev.checksPerformed, "Pack and currency consistency, date window and per-pack cost ceilings using submitted figures"];
+            ev.humanApprovalRecommended = "yes";
+            ev.limitations = [...ev.limitations, "No independent source for prices, physical units, costs or savings. No order approval."];
+          }
           if (ev && body.supplierReview) {
             ev.checksPerformed = [...ev.checksPerformed, "GTIN transitions on supplied row links (supplier review v1)"];
             ev.humanApprovalRecommended = "yes";

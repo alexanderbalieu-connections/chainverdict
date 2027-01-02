@@ -192,3 +192,15 @@ redacted request. The Ed25519 signature covers the canonical response body, a ve
 and X-Signed-At. No independent clock, payment proof or source-file certification is implied.
 Refuse ambiguous JSON and retain exact original files and the saved plan. A lost response
 requires settlement reconciliation, never another automatic payment.
+
+### Reorder review
+
+[Check a proposed order](https://chainverdict.xyz/reorder) against buyer-supplied selling prices and unit costs. Download the example CSVs from the page. Node 24 runs the same comparison offline with no dependencies.
+
+```sh
+node src/reorder.mjs order.csv 25 prices.csv > review.json
+```
+
+The example targets a 25% contribution margin after per-pack freight and fees. Hold ambiguous lines and review quantities, comparable products, tax treatment and costs independently. The tool places no orders. Exit 2 requires review, exit 1 indicates an error. Exit 0 means the supplied numbers fit the limits.
+
+The optional signed recalculation uses the existing 0.10 USDC batch endpoint. The signing request discloses barcodes and commercial terms. Inspect it before sharing. See [the agent guide](https://chainverdict.xyz/reorder#agent) for file details, quote checks and offline verification. A signature covers the calculation on submitted values. It cannot certify prices or savings.

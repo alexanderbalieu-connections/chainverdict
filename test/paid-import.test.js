@@ -138,4 +138,39 @@ test('paid import uses local facilitator only, attributes settled imports withou
   const src=readFileSync(new URL('../src/supplier.mjs',import.meta.url),'utf8').replace(productionKey,signingInfo().public_key_spki_b64);
   const client=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
   assert.ok((await client.verifyReview(file,file.replace('SECRET-SKU','OTHER-SKU'),plan,receipt)).verified);
+
+  const {examples}=await import('../src/reorder.mjs');
+  const {planFor,inspectOrder}=await import('../src/reorder-proof.mjs');
+  const order=examples().combined.split('\n').slice(0,3).join('\n');
+  const p=await planFor(order,25);
+  const bad=structuredClone(p.request);
+  bad.reorderReview.terms[0].market_pack='9';
+  for(const value of [bad,{items:p.request.items},{...p.request,sku:'sensitive'},
+    {...p.request,supplierReview:review},{...p.request,items:plan.request.items}]){
+    assert.equal((await postReview(value,headers)).status,400);
+  }
+  assert.equal(count(),prior+1);
+  const orderOffer=await postReview(p.request);
+  assert.equal(orderOffer.status,402);
+  const challenge=await orderOffer.json();
+  challenge.resource.url='https://chainverdict.xyz/v1/batch/validate';
+  const inspectReorder=o=>inspectOrder(order,p,p.request,o,process.env.PAY_TO_ADDRESS);
+  assert.equal((await inspectReorder(challenge)).decision,'manual_approval_required');
+  await assert.rejects(inspectReorder({...challenge,accepts:[{...challenge.accepts[0],amount:'500000'}]}));
+  const orderPaid=await postReview(p.request,headers);
+  assert.equal(orderPaid.status,200);
+  assert.equal(count(),prior+2);
+  assert.ok(orderPaid.headers.get('cache-control').includes('no-store'));
+  const signed={body:await orderPaid.json(),signature:orderPaid.headers.get('x-signature'),signedAt:orderPaid.headers.get('x-signed-at')};
+  assert.equal(signed.body.reorderReview.rows[0].gap,'100.00');
+  assert.ok(!JSON.stringify(signed).includes('MUG'));
+  assert.ok(logs.some(l=>l.includes('reorder_review'))&&!logs.some(l=>l.includes(p.request.reorderReview.commitment)));
+  const proof=readFileSync(new URL('../src/reorder-proof.mjs',import.meta.url),'utf8')
+    .replace('./supplier.mjs','data:text/javascript;base64,'+Buffer.from(src).toString('base64'))
+    .replace('./reorder.mjs',new URL('../src/reorder.mjs',import.meta.url).href);
+  const {verifyOrder}=await import('data:text/javascript;base64,'+Buffer.from(proof).toString('base64'));
+  assert.ok((await verifyOrder(order,p,signed)).verified);
+  await assert.rejects(verifyOrder(order.replace('MUG','CUP'),p,signed));
+  await assert.rejects(verifyOrder(order,p,{...signed,body:{}}));
+  await assert.rejects(verifyOrder(order,p,signed,Date.now()+86500000));
 });

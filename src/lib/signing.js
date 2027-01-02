@@ -60,7 +60,7 @@ export function signResponses(pathPrefix = "/v1/") {
         res.set("x-signature-key", fp);
         res.set("x-signed-at", ts);
       } catch {
-        if (body?.supplierReview) {
+        if (body?.supplierReview || body?.reorderReview) {
           res.removeHeader("x-signature");
           res.removeHeader("x-signed-at");
           return res.status(503).send("Signed comparison unavailable");

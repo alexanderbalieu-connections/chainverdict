@@ -1,3 +1,4 @@
+import {checkOrder,signedOrder,describeOrder} from './lib/reorder-contract.js';
 import { checkReview, signedFields, describeBatch } from './lib/supplier-contract.js';
 import { distribution, skillRoutes, indexes } from './distribution.js';
 import { catalog, operationTitle } from './catalog.js';
@@ -276,12 +277,12 @@ app.use((req, res, next) => {
 });
 
 // Reject malformed request bodies before asking the buyer to sign.
-app.post("/v1/batch/validate", checkReview, (req, res, next) => {
+app.post("/v1/batch/validate", checkReview, checkOrder, (req, res, next) => {
   if (X402_ENABLED && previewEmptyPost(req, res)) return next();
   const items = req.body?.items;
   if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ error: "body.items (array) required, e.g. [{type:'iban',value:'...'}]" });
   if (items.length > 500) return res.status(400).json({ error: "max 500 items per batch" });
-  if (req.body.supplierReview) return next();
+  if (req.body.supplierReview || res.locals.orderReport) return next();
   if (!items.some(item => batchValidators.has(batchType(item))))
     return res.status(400).json({ error: "No supported identifiers", supported: [...batchValidators.keys()] });
   const badImo = items.findIndex(item => batchType(item) === "imo" &&
@@ -365,12 +366,12 @@ app.get("/compare/history.json", async (_req, res) => {
     res.set("Retry-After", "60").status(503).json({error: "No checked recent data available"});
   }
 });
-app.get("/supplier", (_req, res) => {
+app.get(["/supplier","/reorder"], (req, res) => {
   res.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
   res.set("Referrer-Policy","no-referrer");
-  res.sendFile("supplier.html", { root: __dir });
+  res.sendFile(req.path.replace(/\/$/,"").toLowerCase()==="/reorder" ? "reorder.html" : "supplier.html", { root: __dir });
 });
-for (const asset of ["supplier.mjs","supplier-ui.js","supplier.css"]) {
+for (const asset of ["supplier.mjs","supplier-ui.js","supplier.css","reorder.mjs","reorder-ui.js","reorder-proof.mjs","reorder.css"]) {
   app.get("/"+asset, (_req,res)=>res.sendFile(asset,{root:__dir}));
 }
 app.get("/vessels", (_req, res) => res.sendFile("vessels.html", { root: __dir }));
@@ -442,7 +443,7 @@ Sitemap: https://chainverdict.xyz/sitemap.xml
 app.get("/sitemap.xml", (_req, res) => res.type("application/xml").send(
 `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${["/", "/compare", "/supplier", "/barcodes", "/vessels", "/traderails", "/service-information", "/pulse/", "/pulse/evidence.html", "/pulse/inspector.html", "/pulse/purchase-evidence.html", "/pulse/status.html", "/pulse/verify.html", "/pulse/collection-method.html", "/pulse/comparison.html", "/pulse/evidence-example.html", "/llms.txt", "/openapi.json", "/.well-known/x402.json", "/v1/methodology"]
+${["/", "/compare", "/supplier", "/reorder", "/barcodes", "/vessels", "/traderails", "/service-information", "/pulse/", "/pulse/evidence.html", "/pulse/inspector.html", "/pulse/purchase-evidence.html", "/pulse/status.html", "/pulse/verify.html", "/pulse/collection-method.html", "/pulse/comparison.html", "/pulse/evidence-example.html", "/llms.txt", "/openapi.json", "/.well-known/x402.json", "/v1/methodology"]
   .map((u) => `  <url><loc>https://chainverdict.xyz${u}</loc></url>`).join("\n")}
 </urlset>
 `));
@@ -488,9 +489,11 @@ Before an agent buys: https://chainverdict.xyz/pulse/purchase-evidence.html
 Free local selected Base-USDC policy comparison plus a separate new dataset of sampled option fingerprints and x401 envelope counts. No purchase execution or credential verification; first day partial, no backfill.
 Existing Pulse feed/archive supply reusable bundles; read their live quotes. Cache within your own freshness policy.
 Original archive checker: https://pulse.chainverdict.xyz/evidence.html
-## Compare two x402 providers before routing a batch
+## Check a supplier quote or catalogue
+Purchasing decisions: https://chainverdict.xyz/reorder and offline Node client https://chainverdict.xyz/reorder.mjs. Match buyer-provided quotes and recent retail prices by GTIN, check packs and calculate reorder ceilings after freight and fees. Optional signed recalculation via POST /v1/batch/validate with reorderReview, 0.10 USDC on Base for 1–500 lines. Shares commercial terms. Never auto-pay or auto-order.
 Supplier catalogue changes: https://chainverdict.xyz/supplier and offline Node client https://chainverdict.xyz/supplier.mjs. Compare two supplier files locally. Optional signed GTIN transitions via POST /v1/batch/validate with supplierReview. Inspect the quote and require approval before paying.
 
+## Compare two x402 providers before routing a batch
 Free daily GET https://chainverdict.xyz/compare/shortlist.json for web search, Base gas and weather forecast APIs. Require a current asOfUTC. Inspect groups[].providers[].signal, latest and baseline. An offer_rate_fell flag calls for a review before the next batch. Never switch or pay on this flag alone. A verdictQuote link requests a separate 0.03 USDC Pulse offer. No samples means unknown.
 Free comparison https://chainverdict.xyz/compare and JSON https://chainverdict.xyz/compare/history.json
 Join days[].rows by exact url on shared dates only. p = unpaid probes, v = parsable offers, l = daily mean milliseconds, self = same operator as Pulse. Missing samples are unknown. GET-only probes can miss POST or parameterised routes. Inspect skipped days. Record hashes are checked against Pulse roots, not independently authenticated.
@@ -602,7 +605,7 @@ app.post("/v1/batch/validate", async (req, res) => {
   // Keep the first row index for each valid code within its own namespace.
   const groups = new Map();
   const results = items.map((item, index) => {
-    const type = req.body.supplierReview ? "gtin" : batchType(item);
+    const type = (req.body.supplierReview || res.locals.orderReport) ? "gtin" : batchType(item);
     const validate = batchValidators.get(type);
     if (!validate) return { index, type: item?.type ?? null, error: "unknown_type", supported: [...batchValidators.keys()] };
     const detail = validate(item.value);
@@ -624,6 +627,10 @@ app.post("/v1/batch/validate", async (req, res) => {
   const summary = { total: items.length, valid: results.filter(r => r.valid).length, invalid: results.filter(r => r.valid === false).length, errors: results.filter(r => r.error).length };
   for (const [type, group] of groups) {
     summary[type] = { total: group.total, uniqueValid: group.first.size, duplicates: group.duplicates };
+  }
+  if (res.locals.orderReport) {
+    try { return res.json({summary,results,reorderReview:await signedOrder(req.body,res.locals.orderReport)}); }
+    catch { return res.status(503).json({error:'Signed report unavailable'}); }
   }
   if (req.body.supplierReview) {
     try { return res.json({ summary, results, supplierReview: await signedFields(req.body) }); }
@@ -726,14 +733,14 @@ function openapiSpec() {
         op.requestBody = BODIES[oaPath];
         op.requestBody.content["application/json"].example = BAZAAR_ROUTES[route].body;
       }
-      if (oaPath === "/v1/batch/validate") describeBatch(op);
+      if (oaPath === "/v1/batch/validate") { describeBatch(op); describeOrder(op); }
       return [oaPath, { [method.toLowerCase()]: op }];
     }))
   };
 }
 
-app.get("/favicon.ico", (_req, res) => res.sendFile(join(__dir, "favicon.ico")));
-app.get("/icon.svg", (_req, res) => res.sendFile(join(__dir, "icon.svg")));
+app.get("/favicon.ico", (_req, res) => res.sendFile("favicon.ico", { root: __dir }));
+app.get("/icon.svg", (_req, res) => res.sendFile("icon.svg", { root: __dir }));
 // Public domain-control proof: grants no API, wallet or account access.
 app.get("/.well-known/agentcharts.txt", (_req, res) => res.type("text/plain").send("agentcharts-claim=21205ebd7faf8cb52a6067a0501b38159e2083f7\n"));
 app.get("/.well-known/mcptry-verify.txt", (_req, res) => res.type("text/plain").send("mcptry-verify=ZlzdleYpm2QyfyQn9nIm_lDthQdO3LGr\n"));
