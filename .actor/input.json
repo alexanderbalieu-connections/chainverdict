@@ -9,14 +9,14 @@
   "properties": {
     "order": {
       "title": "Supplier quote CSV",
-      "description": "UTF-8 CSV with sku,gtin,pack,packs,quoted,freight,currency. Use quantities in packs and amounts per pack before tax.",
+      "description": "UTF-8 CSV with sku,gtin,pack,packs,quoted,freight,currency. Use quantities in packs and amounts per pack before tax. The prefilled example produces a dataset item. Check the displayed run price first.",
       "type": "string",
       "editor": "textarea",
       "prefill": "sku,gtin,pack,packs,quoted,freight,currency\nMUG,4006381333931,1,100,8.50,0.50,EUR"
     },
     "prices": {
       "title": "Reference CSV",
-      "description": "UTF-8 CSV with market_gtin,market_pack,retail,fees,market_currency,observed. Use ISO dates within the last three UTC dates. Replace both sample inputs for a real order. DEMO works only with the unmodified example.",
+      "description": "CSV with market_gtin,market_pack,retail,fees,market_currency,observed. Use today or the prior two UTC dates. Enter YYYY-MM-DD in UTC or an actual timestamp such as 2027-01-03T00:15:00+02:00. Replace both sample inputs for a real order.",
       "type": "string",
       "editor": "textarea",
       "prefill": "market_gtin,market_pack,retail,fees,market_currency,observed\n4006381333931,1,12,1,EUR,DEMO"

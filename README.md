@@ -21,18 +21,18 @@ Use these exact headers, one supplier and one market per run. Keep identifiers a
 
 ## Selling price example
 
-Replace YYYY-MM-DD with the actual current observation date. Only today and the previous two UTC dates are accepted.
+Replace YYYY-MM-DD with the actual current observation date. Use today or the previous two UTC dates. For observations close to midnight, send the actual local timestamp and offset. For example, 2027-01-03T00:15:00+02:00 falls on 2 January UTC. A timestamp in the future is rejected. Do not change a real observation date to pass this check.
 
     market_gtin,market_pack,retail,fees,market_currency,observed
     4006381333931,1,12,1,EUR,YYYY-MM-DD
 
 Use retail unit barcodes on both sides. Pack is the number of units. Packs is the quantity ordered. Enter inbound freight separately and include all other variable costs in fees. At the default 25% margin, the example gives a maximum supplier price of EUR 7.50. The EUR 100 gap is a reduction to request. It cannot establish savings.
 
-Review the output before using it. Hold ambiguous barcodes, changed pack sizes and stale prices. An entirely held input produces an error without a report. A partially held order produces one report including exceptions. Gaps exclude holds. Product identity, available inventory, real market prices, taxes and sales are outside the calculation. Never auto-approve a purchase from the result.
+Review the output before using it. Hold ambiguous barcodes, changed pack sizes and stale prices. An entirely held input produces an error with reasons for up to three lines and no report. A partially held order produces one report including exceptions. Gaps exclude holds. Product identity, available inventory, real market prices, taxes and sales are outside the calculation. Never auto-approve a purchase from the result.
 
 ## Automating the check
 
-Set `inputsConfirmed` to true only after checking that every amount excludes tax and refers to the same pack and product. For example, a shelf price including VAT overstates the affordable cost if treated as a net price. Expand UPC-E to UPC-A, keep leading zeros and use commas as separators. Known restricted barcode ranges stop the run for review. A passing check cannot establish global ownership of an identifier.
+Set `inputsConfirmed` to true only after checking that every amount excludes tax and refers to the same pack and product. For example, a shelf price including VAT overstates the affordable cost if treated as a net price. Expand UPC-E to UPC-A, keep leading zeros and use commas as separators. The checker holds individual order lines with missing, malformed or restricted barcodes and excludes them from price requests. A broken reference barcode stops the run and identifies the line. A passing check cannot establish global ownership of an identifier.
 
 Run whenever a supplier sends a new quote. Use the first and only JSON dataset item. Check that sample is false. Start by routing held lines to a buyer. Use the negotiate count and gapByCurrency for prioritization. Never sum across currencies. Review requestedPrices before sharing it with a supplier. It contains only SKU, pack count, currency, quoted price and requested price. Keep the full dataset private.
 

@@ -81,3 +81,27 @@ test('requires a checked input basis and blocks a store code in either represent
   }
   run({...real,order:real.order.replace('100,8.50','=1+1,7.00')},false);
 });
+test('bad and restricted order identifiers stay out of an otherwise useful report',()=>{
+ const rows=['','N/A','1234567','3.6E+10','2000000000015'];
+ const order=[real.order,...rows.map((gtin,i)=>'BAD'+i+','+gtin+',1,1,1,0,EUR')].join('\n');
+ const out=run({...real,order},true);
+ assert.equal(out.held,5);
+ assert.equal(out.partial,true);
+ assert.match(out.rows.at(-1).reason,/store-only/);
+ assert.equal(out.negotiate,1);
+ assert.equal(out.gapByCurrency.EUR,'100.00');
+ assert.doesNotMatch(out.requestedPrices,/BAD/);
+});
+test('UTC boundary, invalid dates and missing reference details',async()=>{
+ const {joinQuotes}=await import('./reorder.mjs');
+ const day='2026-12-30';
+ const inspect=value=>review(joinQuotes(real.order,real.prices.replace(utcDay(),value)),25,day).rows[0];
+ for(const d of ['2026-12-31T00:15:00+02:00','2026-12-28T00:00:00Z','2026-12-29'])assert.equal(inspect(d).action,'negotiate');
+ assert.match(inspect('2026-12-31').reason,/after 2026-12-30 UTC/);
+ assert.match(inspect('2026-12-28T00:01:00+02:00').reason,/Stale/);
+ for(const d of ['2026-11-31T00:15:00Z','2026-12-30T00:15:00','2026-12-30T00:15:00-00:00','2026-12-30T00:15:00+14:30','2026-12-30T24:00:00Z'])assert.equal(inspect(d).action,'hold');
+ assert.throws(()=>joinQuotes(real.order,real.prices+'\n123,1,8,1,EUR,'+day),/Reference line 3/);
+ assert.throws(()=>joinQuotes(real.order.replaceAll(',',';'),real.prices),/comma-separated/);
+ const item=review(joinQuotes(real.order.replace('4006381333931','2000000000015'),real.prices.replace('4006381333931','2000000000015')),25);
+ assert.equal(item.held,1);
+});

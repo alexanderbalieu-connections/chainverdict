@@ -16,9 +16,26 @@ function gtin(s){
     [...s].reverse().reduce((n,c,i)=>n+Number(c)*(i%2?3:1),0)%10===0,'Check the retail barcode and its check digit');
   return s.padStart(14,'0');
 }
+// Apply only to checksum-valid, normalized retail codes, never raw CSV cells.
+function restricted(code){
+  const digits=code.slice(1);
+  // Zero-padded GTIN-8 has different restricted ranges from UPC-A and GTIN-13.
+  return digits.startsWith('00000') ? /^[02]/.test(digits.slice(5)) : /^(02|04|2)/.test(digits);
+}
 function date(s){
   check(/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s,'Use a real YYYY-MM-DD date');
   return Date.parse(s);
+}
+function observedDay(value,asOf){
+  if(value.length===10)return date(value);
+  // A local calendar date without a zone cannot be safely converted to UTC.
+  const parts=/^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/.exec(value);
+  check(parts && !value.endsWith('-00:00'),'Use a UTC date or an ISO timestamp with a known offset');
+  date(parts[1]);
+  const instant=Date.parse(value);
+  check(Number.isFinite(instant),'Invalid observation time');
+  check(instant<=asOf,'Observation time is in the future. Check the time zone');
+  return date(new Date(instant).toISOString().slice(0,10));
 }
 export const quoteHeader='sku,gtin,pack,packs,quoted,freight,currency';
 export const marketHeader='market_gtin,market_pack,retail,fees,market_currency,observed';
@@ -30,6 +47,7 @@ function records(text,header){
   const cols=header.split(',');
   // Accept ordinary Excel-style double quotes without allowing embedded newlines or delimiters.
   const unquote=s=>s.startsWith('"')&&s.endsWith('"')&&s.length>1?s.slice(1,-1):s;
+  check(!head.includes(';'),'Use a comma-separated CSV. Semicolon headers are unsupported');
   const keys=head.split(',').map(unquote);
   check(keys.length===cols.length && cols.every(k=>keys.includes(k)),
     'Expected the following columns — '+header);
@@ -47,8 +65,9 @@ export function normalize(text){
 // Preserve every order line. An ambiguous join always puts the affected line on hold.
 export function joinQuotes(order,market){
   const lookup=new Map();
-  for(const row of records(market,marketHeader)){
-    const id=gtin(row[0]);
+  for(const [i,row] of records(market,marketHeader).entries()){
+    let id;
+    try{id=gtin(row[0]);}catch{throw Error('Reference line '+(i+2)+' — check barcode digits and leading zeros');}
     lookup.set(id,lookup.has(id)?null:row);
   }
   const lines=records(order,quoteHeader).map(([sku,g,p,n,q,ship,cc])=>{
@@ -76,6 +95,7 @@ export function examples(today=utcDay()){
 
 export function review(text,margin=25,today=new Date().toISOString().slice(0,10)){
   const now=date(today);
+  const asOf=Math.min(Date.now(),now+86400000-1);
   check(Number.isInteger(margin)&&margin>=0&&margin<100,'Use a whole target from 0 to 99');
   const ids=new Map(), codes=new Map();
   const data=records(text,headings).map(f=>{
@@ -90,15 +110,17 @@ export function review(text,margin=25,today=new Date().toISOString().slice(0,10)
     try {
       check(f.length===13&&ref.sku!=='?','Fix the SKU or column count');
       check(ids.get(id)===1&&codes.get(code)===1,'Resolve duplicate SKU or barcode');
-      gtin(g);
+      const normalized=gtin(g);
+      check(!restricted(normalized),'Possible store-only barcode. Verify a global retail identifier');
       check(mg!=='duplicate','Multiple reference prices. Choose one comparable offer.');
       check(mg!=='','No matching reference price.');
-      check(gtin(g)===gtin(mg),'Barcode mismatch');
+      check(normalized===gtin(mg),'Barcode mismatch');
       const packs=qty(n);
       check(qty(p)===qty(mp),'Pack sizes differ');
       check(['EUR','USD','GBP'].includes(cc)&&cc===mc,'Use matching EUR, USD or GBP');
-      const age=(now-date(d))/86400000;
-      check(age>=0&&age<=2,'Refresh reference within two UTC dates');
+      const age=(now-observedDay(d,asOf))/86400000;
+      check(age>=0,'Date is after '+today+' UTC. Use the actual observation time with its offset');
+      check(age<=2,'Stale reference. Use today or the previous two UTC dates');
       const price=cents(retail),quote=cents(q),freight=cents(ship),other=cents(fees);
       check(price>0n&&quote>0n,'Check zero retail or supplier price');
       // Round the ceiling down to protect the requested margin.

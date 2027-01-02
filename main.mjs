@@ -21,16 +21,11 @@ await Actor.main(async()=>{
   const prices=sample?fields.prices.prefill.replace(',DEMO',','+today):input.prices;
   const margin=Object.hasOwn(input,'margin')?input.margin:fields.margin.default;
   const joined=joinQuotes(sample?fields.order.prefill:input.order,prices);
-  // GS1 restricted circulation ranges. A checksum cannot confirm a shared product.
-  for(const [index,row] of joined.split('\n').slice(1).entries()){
-    const digits=row.split(',')[1].padStart(14,'0').slice(1);
-    const restricted=digits.startsWith('00000')
-      ? /^[02]/.test(digits.slice(5))
-      : /^(02|04|2)/.test(digits);
-    if(restricted)throw Error('Possible store-only barcode on order line '+(index+2)+'. Confirm a global retail identifier.');
-  }
   const report=review(joined,margin,today);
-  if(report.held===report.rows.length)throw Error('All rows on hold. Check dates, pack counts, amounts, currency and barcodes.');
+  if(report.held===report.rows.length){
+    const reasons=report.rows.slice(0,3).map(r=>'Order line '+r.line+' — '+r.reason);
+    throw Error('All lines on hold. '+reasons.join('. '));
+  }
   const requestedPrices=report.negotiate?requests(report):null;
   await Actor.pushData({
     sample, ...report, humanReviewRequired:true, orderAuthorized:false,
