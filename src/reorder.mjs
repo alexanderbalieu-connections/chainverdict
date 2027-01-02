@@ -94,6 +94,7 @@ export function review(text,margin=25,today=new Date().toISOString().slice(0,10)
       check(mg!=='duplicate','Multiple reference prices. Choose one comparable offer.');
       check(mg!=='','No matching reference price.');
       check(gtin(g)===gtin(mg),'Barcode mismatch');
+      const packs=qty(n);
       check(qty(p)===qty(mp),'Pack sizes differ');
       check(['EUR','USD','GBP'].includes(cc)&&cc===mc,'Use matching EUR, USD or GBP');
       const age=(now-date(d))/86400000;
@@ -107,7 +108,7 @@ export function review(text,margin=25,today=new Date().toISOString().slice(0,10)
         contribution:money(price-quote-freight-other),maxQuote:ceiling>=0n?money(ceiling):null};
       if(ceiling<=0n)return {...result,action:'hold',reason:'No positive quote fits. Review fees or retail.'};
       if(gap<=0n)return {...result,action:'within',reason:'Within cost ceiling. Review terms before ordering.'};
-      const total=gap*qty(n);
+      const total=gap*packs;
       sums.set(cc,(sums.get(cc)||0n)+total);
       return {...result,action:'negotiate',perPack:money(gap),gap:money(total),
         reason:'Ask for '+money(gap)+' less per pack or reconsider the line.'};

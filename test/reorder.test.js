@@ -84,3 +84,22 @@ test('public order assets and discovery sources are served from the app',async t
     if(['openapi.json','sitemap.xml','llms.txt','','supplier'].includes(path))assert.ok((await r.text()).includes('/reorder'),path);
   }
 });
+
+test('all price outcomes require a valid pack count before a signed review',async()=>{
+  for(const qty of ['0','-1','1.5','','six','1000000','1e2',' 1','+1','01']){
+    for(const price of ['6.00','7.50','7.51']){
+      const row=change(3,qty).replace('8.50',price);
+      const report=check(row);
+      assert.equal(report.held,1);
+      assert.equal(report.decision,'review');
+      assert.deepEqual(report.gapByCurrency,{});
+      await assert.rejects(planFor(header+'\n'+row,25,undefined,day));
+    }
+  }
+  for(const qty of ['1','999999']){
+    assert.equal(check(change(3,qty).replace('8.50','7.50')).decision,'within_limits');
+  }
+  const {request}=await planFor(header+'\n'+change(4,'6.00'),25,undefined,day);
+  request.reorderReview.terms[0].packs='0';
+  assert.throws(()=>calculate(request,day));
+});
