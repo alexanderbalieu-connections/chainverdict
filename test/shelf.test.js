@@ -39,7 +39,7 @@ async function get(handler,q=query,method='GET'){
 test('checks query before sending anything, caches only the aggregate',async()=>{
  let calls=0;
  const h=shelfHandler(async url=>{
-   calls++;assert.equal(url.origin,'https://prices.openfoodfacts.org');assert.equal(url.searchParams.get('date__gte'),at(179));
+   calls++;assert.equal(url.origin,'https://prices.openfoodfacts.org');assert.equal(url.searchParams.get('date__gte'),at(364));
    return Response.json({items:[row(1,1,3,{owner:'private'})],total:1});
  },()=>now);
  for(const q of [{...query,country:'toString'},{...query,other:'secret'},{...query,gtin:[code]}])assert.equal((await get(h,q)).code,400);
@@ -52,4 +52,29 @@ test('no estimate on source outage, malformed, oversized or rate-limited data',a
    assert.equal((await get(shelfHandler(fn,()=>now))).code,503);
  const h=shelfHandler(async()=>new Response('',{status:429,headers:{'retry-after':'120'}}),()=>now);
  assert.equal((await get(h)).headers['Retry-After'],'120');assert.equal((await get(h)).code,429);
+});
+test('year-only context never fills recent values, name and kg price are attributable',()=>{
+ const product={code,product_name:'Example',product_quantity:400,product_quantity_unit:'g'};
+ const r=report([row(1,270,5,{product}),row(2,364,4),row(3,181,4.5),row(4,365,100)]);
+ assert.equal(r.median,null);assert.equal(r.latest,null);assert.equal(r.product.pack,'400 g');
+ assert.deepEqual(r.windows.map(w=>w.locations),[0,0,3]);
+ assert.deepEqual(r.windows[2].perUnit,{amount:11.25,unit:'kg'});
+ assert.equal(r.windows[2].latestAgeDays,181);
+});
+test('complete recent data survives sorted older tail, partial and unsorted windows stay withheld',()=>{
+ const rows=[row(1,0,2),row(2,25,4),row(3,29,6),...Array.from({length:97},(_,i)=>row(4+i,90,7))];
+ const d=report(rows,123);
+ assert.deepEqual(d.windows.map(w=>w.median),[4,4,null]);
+ assert.equal(report(rows.reverse(),123).median,null);
+});
+test('repeated outlets count once, conflicting pack sizes block unit comparison',()=>{
+ const a={code,product_quantity:50,product_quantity_unit:'cl'};
+ const rows=[row(1,0,3,{product:a}),row(1,12,4),row(2,1,3),row(3,4,6)];
+ assert.deepEqual(report(rows).windows[0].perUnit,{amount:6,unit:'L'});
+ const d=report([...rows,row(4,6,6,{product:{...a,product_quantity:100}})]);
+ assert.ok(d.product.conflictingSizes);assert.equal(d.windows[0].perUnit,null);
+});
+test('same-day conflicts do not fall back to an older price',()=>{
+ const d=report([row(1,3,7),row(1,3,2),row(1,228,8),row(2,5,4),row(3,4,6)]);
+ assert.equal(d.windows[2].median,null);assert.equal(d.windows[2].locations,2);
 });

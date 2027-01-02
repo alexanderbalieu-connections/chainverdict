@@ -11,15 +11,14 @@
 <main id="main" class="cv-content cv-compare" tabindex="-1">
 <section class="intro">
 <p class="cv-kicker">Grocery price history · Free</p><h1>What have shops charged?</h1>
-<p>Check a barcode before negotiating with a supplier. See the latest reported price per shop over the past 90 days and how much the same shops have changed their prices.</p>
+<p>Check a barcode before negotiating with a supplier. Compare 30 days, 90 days and a year of reported prices. Check the pack size and how recently shops were observed.</p>
 </section>
 <section aria-label="Find a product">
 <form id="search">
 <div class="inputs">
 <label>Retail barcode<input id="gtin" required inputmode="numeric" pattern="[0-9]{8}|[0-9]{12,14}" maxlength="14" placeholder="3017620422003" autocomplete="off"></label>
 <label>Market<select id="country">
-<option value="FR">France</option><option value="AT">Austria</option><option value="BE">Belgium</option><option value="FI">Finland</option><option value="DE">Germany</option><option value="GR">Greece</option><option value="IE">Ireland</option><option value="IT">Italy</option><option value="LU">Luxembourg</option><option value="NL">Netherlands</option><option value="PT">Portugal</option><option value="ES">Spain</option><option value="GB">United Kingdom</option><option value="US">United States</option>
-</select></label></div>
+<option value="AU">Australia</option><option value="AT">Austria</option><option value="BE">Belgium</option><option value="BR">Brazil</option><option value="BG">Bulgaria</option><option value="CA">Canada</option><option value="HR">Croatia</option><option value="CZ">Czechia</option><option value="DK">Denmark</option><option value="FI">Finland</option><option value="FR" selected>France</option><option value="DE">Germany</option><option value="GR">Greece</option><option value="IE">Ireland</option><option value="IT">Italy</option><option value="LU">Luxembourg</option><option value="NL">Netherlands</option><option value="NZ">New Zealand</option><option value="NO">Norway</option><option value="PL">Poland</option><option value="PT">Portugal</option><option value="RO">Romania</option><option value="ES">Spain</option><option value="SE">Sweden</option><option value="CH">Switzerland</option><option value="GB">United Kingdom</option><option value="US">United States</option></select></label></div>
 <div class="cv-actions"><button type="submit" class="cv-primary">Check prices</button><button type="button" id="sample">Try a French grocery barcode</button></div>
 <p>Only look up public barcodes. We send the barcode and market to Open Prices. Coverage varies and prices may include tax.</p>
 </form>
@@ -27,15 +26,23 @@
 <p id="status" role="status"></p>
 <article id="output" hidden>
 <p id="badge" class="cv-kicker"></p><h2 id="median"></h2>
-<p id="range"></p><p id="age"></p><p id="change"></p>
+<p id="age"></p>
+<div class="table-wrap" role="region" aria-label="Price samples" tabindex="0"><table>
+<thead><tr><th>Period</th><th>Shops</th><th>Median</th><th>Range</th><th>Per kg or litre</th><th>Observation dates</th></tr></thead>
+<tbody id="windows"></tbody></table></div>
+<p id="change"></p>
+<div id="comparePrice" hidden>
+<label for="own">Compare your shelf price for the same pack and tax basis</label>
+<input id="own" type="number" step="0.01" min="0.01" max="100000" autocomplete="off" placeholder="Optional · stays on your device">
+<p id="comparison" role="status"></p></div>
 <p>Confirm the exact pack, local demand, tax and current price before using a figure in an order. We keep this separate from your private review.</p>
 <div class="cv-actions"><a id="raw">See JSON</a><a id="source" rel="noreferrer">Source records</a><a href="/reorder">Review a supplier quote →</a></div>
 </article></section>
 <section id="agent"><h2>How to read the sample</h2>
-<p>We compare two 90-day periods. For each shop we use its latest non-discounted barcode price in each period. We exclude conflicting same-day prices, marked duplicates and weight-based prices. We only show a range and median with at least three shops. Price change is the median cash difference across at least three shops seen in both periods.</p>
-<p>A partial result means the query exceeded the 100-record limit. We withhold estimates for partial samples. A missing result says nothing about whether a product is sold.</p>
+<p>The windows overlap. The change uses the latest 90 days versus the previous 90. Unit comparisons use reported package quantities. Confirm them on the label. For each shop we use its latest non-discounted barcode price in each period. We exclude conflicting same-day prices, marked duplicates and weight-based prices. We only show a range and median with at least three shops. Price change is the median cash difference across at least three shops seen in both periods.</p>
+<p>A partial result means the query exceeded the 100-record limit. We withhold estimates for each incomplete period. An older sample never fills a gap in recent prices. A missing result says nothing about whether a product is sold.</p>
 <details><summary>Free lookup for agents</summary>
-<p>Use one public barcode and a supported two-letter country code. Responses may be cached for an hour. Respect Retry-After on HTTP 429 or 503. Check status and observation dates. Never replace a missing result with zero or approve an order from this sample.</p>
+<p>Use one public barcode and a supported two-letter country code. Responses may be cached for an hour. Respect Retry-After on HTTP 429 or 503. Top-level prices always use 90 days. The windows array gives separate 30, 90 and 365-day samples. Check complete, latestAgeDays and median for each period. Never replace a missing result with zero or approve an order from this sample.</p>
 <p><a href="/shelf.json?gtin=3017620422003&amp;country=FR">Example JSON response</a></p>
 <pre>GET /shelf.json?gtin=3017620422003&amp;country=FR</pre></details>
 <p>Data from <a href="https://prices.openfoodfacts.org/" rel="noreferrer">Open Prices by Open Food Facts</a> under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noreferrer">Open Database License</a>. Share the source and licence when reusing the data.</p>
