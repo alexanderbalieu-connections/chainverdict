@@ -52,6 +52,18 @@
           },
           "sample": {
             "type": "boolean"
+          },
+          "humanReviewRequired": {
+            "type": "boolean"
+          },
+          "orderAuthorized": {
+            "type": "boolean"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "scope": {
+            "type": "string"
           }
         }
       },
@@ -61,6 +73,10 @@
           "transformation": {
             "fields": [
               "sample",
+              "partial",
+              "humanReviewRequired",
+              "orderAuthorized",
+              "scope",
               "asOfUTC",
               "margin",
               "decision",

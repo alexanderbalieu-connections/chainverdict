@@ -29,6 +29,12 @@
       "maximum": 99,
       "default": 25,
       "editor": "number"
+    },
+    "inputsConfirmed": {
+      "title": "I checked the tax basis and product identifiers",
+      "type": "boolean",
+      "description": "Required for real orders. All amounts exclude tax and are per matching pack. I verified the same products on both sides and expanded any UPC-E codes. Do not mix store-only codes across suppliers.",
+      "default": false
     }
   }
 }
