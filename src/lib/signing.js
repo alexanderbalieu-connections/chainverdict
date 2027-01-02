@@ -59,7 +59,13 @@ export function signResponses(pathPrefix = "/v1/") {
         res.set("x-signature", sig);
         res.set("x-signature-key", fp);
         res.set("x-signed-at", ts);
-      } catch { /* never block a response on signing */ }
+      } catch {
+        if (body?.supplierReview) {
+          res.removeHeader("x-signature");
+          res.removeHeader("x-signed-at");
+          return res.status(503).send("Signed comparison unavailable");
+        }
+      }
       return orig(body);
     };
     next();

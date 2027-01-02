@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare supplier CSVs before import | ChainVerdict</title>
+<meta name="description" content="Find changed barcodes, duplicate GTINs, cost increases and falling margins before updating your catalogue. Compare two CSV files locally, free.">
+<link rel="canonical" href="https://chainverdict.xyz/supplier">
+<link rel="stylesheet" href="/brand.css"><link rel="stylesheet" href="/supplier.css">
+<script type="module" src="/supplier-ui.js"></script></head>
+<body class="cv-page"><a class="cv-skip" href="#main">Skip to content</a>
+<div class="cv-nav"><a class="cv-wordmark" href="/">ChainVerdict</a><nav aria-label="Main"><a href="#files">Compare files</a><a href="#agent">For agents</a><a href="/#rates">Prices</a></nav></div>
+<main id="main" class="cv-content cv-compare" tabindex="-1">
+<section class="intro"><p class="cv-kicker">Supplier imports · Free local comparison</p>
+<h1>What changed in your supplier file?</h1>
+<p>Catch a barcode on a different item, a cost increase or a falling margin before you update your store. Your files stay in this browser.</p></section>
+<section id="files"><h2>Compare two catalogues</h2>
+<p>Use full snapshots from one supplier, with the same units per item. Up to 500 rows in each file. A missing row could be a partial export, so check before removing anything.</p>
+<details><summary>File format and example CSVs</summary>
+<p>Use UTF-8 comma-separated files with these six headings, one row per SKU. Keep leading zeros. SKU comparisons are case sensitive. Use ordinary retail GTINs with 8, 12, 13 or 14 digits. Exclude store-specific codes. Enter cost and your selling price per unit before tax, in the same currency, with a decimal point and up to two decimals. Stock is a whole number of units. Gross margin excludes shipping, fees and other costs.</p>
+<pre id="example"></pre><div class="cv-actions"><button id="oldExample">Download previous CSV</button><button id="newExample">Download incoming CSV</button></div></details>
+<div class="inputs"><label>Previous CSV<input type="file" id="before" accept=".csv,text/csv"></label>
+<label>Incoming CSV<input type="file" id="after" accept=".csv,text/csv"></label>
+<label>Minimum margin (%)<input type="number" id="floor" min="0" max="100" step="1" value="20" required></label></div>
+<div class="cv-actions"><button id="run" class="cv-primary">Compare files</button><button id="demo">Try sample files</button><button id="reset">Clear</button></div>
+<noscript>Use the offline command below or enable JavaScript.</noscript>
+<p id="status" role="status"></p>
+<div id="result" hidden><div class="table-wrap"><table><caption id="caption"></caption>
+<thead><tr><th>SKU</th><th>CSV line</th><th>Margin</th><th>Review notes</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>No flags means the listed rules found nothing to review. Always check new or missing items. We cannot confirm product identity, ownership, pack sizes or registry records.</p>
+<button id="save">Save private report</button>
+<details><summary>Optional signed barcode comparison · 0.10 USDC on Base</summary>
+<p>Only useful if you need a record for a second reviewer. ChainVerdict checks old and new barcodes against the row links you supply and signs its findings. It cannot certify the original files, prices, margins or the links between SKUs.</p>
+<p>The request reveals both barcode lists and their relationships, which can identify your range. It also contains a one-time fingerprint. Keep the report and both original files private. Inspect the complete request below before sharing it with a wallet client. Nothing here pays or submits.</p>
+<pre id="preview"></pre><button id="request">Download request only</button>
+<p><a href="#agent">How to obtain and verify a signed result</a></p></details></div>
+</section>
+<section id="agent"><h2>Run it on every supplier update</h2>
+<p>Save the <a href="/supplier.mjs" download>offline tool</a> and use Node 24. No package install, wallet or network access required. Store the report privately.</p>
+<pre>node supplier.mjs compare previous.csv incoming.csv 20 &gt; plan.json</pre>
+<p>Exit 2 means review the flagged rows. Exit 1 means the check failed. Exit 0 means no flags. Never import automatically on this signal. Correct the data and run again.</p>
+<details><summary>Request and verify a signed report</summary>
+<ol><li>Send only the <code>request</code> object in your private plan as JSON to <code>POST https://chainverdict.xyz/v1/batch/validate</code>. Use the exact files and whole-number threshold throughout.</li>
+<li>Inspect HTTP 402 with a trusted x402 client. Require the exact resource, approved recipient, Base USDC and 100000 atomic units. Use <code>inspectQuote</code> just before signing. Compare the selected terms again inside the wallet. This helper checks the offer, never a signed transaction. Pay only with explicit permission. If the result is lost, incomplete or disputed, stop and reconcile. Never sign a second payment to retry.</li>
+<li>Save a JSON object with <code>body</code> equal to the full 200 JSON object, <code>signature</code> from X-Signature, and <code>signedAt</code> from X-Signed-At. Preserve the separate settlement receipt. Verify within 24 hours using the same tool version.</li></ol>
+<pre>node supplier.mjs verify previous.csv incoming.csv plan.json receipt.json</pre>
+<pre>import { inspectQuote } from './supplier.mjs';
+// oldCSV and newCSV are exact file text. Decode the latest
+// PAYMENT-REQUIRED header. Never get the pin from that header.
+await inspectQuote(oldCSV, newCSV, plan, plan.request,
+                   decodedOffer, approvedRecipient);</pre>
+<p>Always use POST and refuse redirects. An unexpected offer throws an error. On a match the result is still <code>manual_approval_required</code>. One request covers 1–500 rows per file. Splitting a file loses cross-row checks.</p>
+<p>The verifier checks the pinned public key, signed time, request, supplied row links and file pair. A verified result still requires review if flagged. It proves neither payment nor independent file provenance. <a href="/openapi.json">API contract</a> · <a href="/.well-known/signing-key.json">Signing format</a></p></details>
+</section></main>
+<footer class="cv-footer"><nav><a href="/service-information">Service information</a><a href="/barcodes">Single-file batch checks</a><a href="mailto:contact@chainverdict.xyz">Contact</a></nav></footer></body></html>

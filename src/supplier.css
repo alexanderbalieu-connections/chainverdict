@@ -1,0 +1,24 @@
+.cv-content {max-width:60rem}
+.cv-content .intro {padding-bottom:1.75rem}
+.intro h1 {max-width:21ch;font-size:clamp(2rem,4.6vw,3.8rem);letter-spacing:-.043em}
+.intro p:not(.cv-kicker) {font-size:1.15rem;color:var(--cv-muted)}
+.cv-content .inputs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) 12rem;gap:1rem;margin-top:1rem}
+.inputs label {min-width:0}
+.inputs input {height:3.3rem;background:white}
+.cv-actions .cv-primary {color:white;background:#075541}
+.cv-actions .cv-primary:hover {background:#064334}
+.cv-content pre {font-size:.92rem;padding:1rem;background:var(--cv-soft);border-radius:.5rem;overflow:auto;max-height:17rem;white-space:pre-wrap;overflow-wrap:anywhere}
+#status {font-weight:650}
+#result {padding:1rem;background:white;border:1px solid var(--cv-line);border-radius:.6rem}
+#result table {font-size:.96rem;margin-bottom:1rem}
+#result td:last-child {width:48%}
+#result tr.flag td:last-child {color:#82430b;font-weight:600}
+#result details {margin-top:1rem}
+#agent li {margin-block:.75rem}
+@media (max-width:48rem) {
+ .cv-content .inputs {grid-template-columns:minmax(0,1fr);gap:0}
+ #result {padding:.6rem}
+ #result table {font-size:.85rem}
+ #result :is(th,td) {padding:.45rem .22rem}
+ #result td:last-child {width:38%}
+}

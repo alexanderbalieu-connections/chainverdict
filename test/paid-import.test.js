@@ -97,4 +97,45 @@ test('paid import uses local facilitator only, attributes settled imports withou
   const names=logs.filter(l=>l.includes('chainverdict.settlement.v1')).map(l=>JSON.parse(l).product);
   assert.deepEqual(names,['barcode_import','vessel_import','mixed_import']);
   assert.ok(!JSON.stringify(logs).includes('9074729'));
+
+  const {compare,productionKey}=await import('../src/supplier.mjs');
+  const file='sku,gtin,currency,cost,retail,stock\nSECRET-SKU,4006381333931,USD,3,7,1';
+  const plan=await compare(file,file.replace('SECRET-SKU','OTHER-SKU'));
+  const postReview=(payload,h={})=>fetch(url,{method:'POST',headers:{'content-type':'application/json',...h},body:JSON.stringify(payload)});
+  const count=()=>calls.filter(x=>x==='/settle').length;
+  const prior=count();
+  const review=plan.request.supplierReview;
+  for (const invalid of [{items:plan.request.items},{...plan.request,supplierReview:{...review,links:[2]}},
+    {...plan.request,items:Array(501).fill(plan.request.items[0])},{...plan.request,extra:'hot'}]) {
+    assert.equal((await postReview(invalid,headers)).status,400);
+  }
+  assert.equal(count(),prior);
+  const preview=await postReview(plan.request);
+  assert.equal(preview.status,402);
+  const current=await preview.json();
+  assert.equal(current.resource.url,url);
+  assert.equal(current.accepts[0].amount,'100000');
+  const {inspectQuote}=await import('../src/supplier.mjs');
+  const inspect=(offer,body=plan.request)=>inspectQuote(file,file.replace('SECRET-SKU','OTHER-SKU'),plan,body,offer,process.env.PAY_TO_ADDRESS);
+  await assert.rejects(inspect(current)); // local host must be rejected
+  current.resource.url='https://chainverdict.xyz/v1/batch/validate';
+  assert.equal((await inspect(current)).decision,'manual_approval_required');
+  for(const delta of [{amount:'100001'},{asset:payer},{network:'base'},{payTo:payer},{maxTimeoutSeconds:301},{extra:{name:'other'}}]){
+    await assert.rejects(inspect({...current,accepts:[{...current.accepts[0],...delta}]}));
+  }
+  await assert.rejects(inspect({...current,resource:{url:'https://example.org/'}}));
+  await assert.rejects(inspect(current,{}));
+  const supplierResponse=await postReview(plan.request,headers);
+  assert.equal(supplierResponse.status,200);
+  assert.equal(count(),prior+1);
+  assert.equal(supplierResponse.headers.get('cache-control')?.includes('no-store'),true);
+  const receipt={body:await supplierResponse.json(),signature:supplierResponse.headers.get('x-signature'),signedAt:supplierResponse.headers.get('x-signed-at')};
+  assert.ok(receipt.body.supplierReview.rows[0].reasons.includes('code_on_other_sku'));
+  assert.ok(!JSON.stringify(receipt).includes('SECRET-SKU'));
+  assert.ok(logs.some(l=>l.includes('supplier_review'))&&!logs.some(l=>l.includes(review.commitment)));
+  const {signingInfo}=await import('../src/lib/signing.js');
+  const {readFileSync}=await import('node:fs');
+  const src=readFileSync(new URL('../src/supplier.mjs',import.meta.url),'utf8').replace(productionKey,signingInfo().public_key_spki_b64);
+  const client=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+  assert.ok((await client.verifyReview(file,file.replace('SECRET-SKU','OTHER-SKU'),plan,receipt)).verified);
 });

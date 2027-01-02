@@ -1,3 +1,4 @@
+import { checkReview, signedFields, describeBatch } from './lib/supplier-contract.js';
 import { distribution, skillRoutes, indexes } from './distribution.js';
 import { catalog, operationTitle } from './catalog.js';
 import { outputFor } from './lib/offer-schema.js';
@@ -275,11 +276,12 @@ app.use((req, res, next) => {
 });
 
 // Reject malformed request bodies before asking the buyer to sign.
-app.post("/v1/batch/validate", (req, res, next) => {
+app.post("/v1/batch/validate", checkReview, (req, res, next) => {
   if (X402_ENABLED && previewEmptyPost(req, res)) return next();
   const items = req.body?.items;
   if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ error: "body.items (array) required, e.g. [{type:'iban',value:'...'}]" });
   if (items.length > 500) return res.status(400).json({ error: "max 500 items per batch" });
+  if (req.body.supplierReview) return next();
   if (!items.some(item => batchValidators.has(batchType(item))))
     return res.status(400).json({ error: "No supported identifiers", supported: [...batchValidators.keys()] });
   const badImo = items.findIndex(item => batchType(item) === "imo" &&
@@ -363,6 +365,14 @@ app.get("/compare/history.json", async (_req, res) => {
     res.set("Retry-After", "60").status(503).json({error: "No checked recent data available"});
   }
 });
+app.get("/supplier", (_req, res) => {
+  res.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
+  res.set("Referrer-Policy","no-referrer");
+  res.sendFile("supplier.html", { root: __dir });
+});
+for (const asset of ["supplier.mjs","supplier-ui.js","supplier.css"]) {
+  app.get("/"+asset, (_req,res)=>res.sendFile(asset,{root:__dir}));
+}
 app.get("/vessels", (_req, res) => res.sendFile("vessels.html", { root: __dir }));
 app.get("/barcodes", (_req, res) => res.sendFile("barcodes.html", { root: __dir }));
 app.get("/barcodes.js", (_req, res) => res.sendFile("barcodes.js", { root: __dir }));
@@ -432,7 +442,7 @@ Sitemap: https://chainverdict.xyz/sitemap.xml
 app.get("/sitemap.xml", (_req, res) => res.type("application/xml").send(
 `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${["/", "/compare", "/barcodes", "/vessels", "/traderails", "/service-information", "/pulse/", "/pulse/evidence.html", "/pulse/inspector.html", "/pulse/purchase-evidence.html", "/pulse/status.html", "/pulse/verify.html", "/pulse/collection-method.html", "/pulse/comparison.html", "/pulse/evidence-example.html", "/llms.txt", "/openapi.json", "/.well-known/x402.json", "/v1/methodology"]
+${["/", "/compare", "/supplier", "/barcodes", "/vessels", "/traderails", "/service-information", "/pulse/", "/pulse/evidence.html", "/pulse/inspector.html", "/pulse/purchase-evidence.html", "/pulse/status.html", "/pulse/verify.html", "/pulse/collection-method.html", "/pulse/comparison.html", "/pulse/evidence-example.html", "/llms.txt", "/openapi.json", "/.well-known/x402.json", "/v1/methodology"]
   .map((u) => `  <url><loc>https://chainverdict.xyz${u}</loc></url>`).join("\n")}
 </urlset>
 `));
@@ -479,6 +489,8 @@ Free local selected Base-USDC policy comparison plus a separate new dataset of s
 Existing Pulse feed/archive supply reusable bundles; read their live quotes. Cache within your own freshness policy.
 Original archive checker: https://pulse.chainverdict.xyz/evidence.html
 ## Compare two x402 providers before routing a batch
+Supplier catalogue changes: https://chainverdict.xyz/supplier and offline Node client https://chainverdict.xyz/supplier.mjs. Compare two supplier files locally. Optional signed GTIN transitions via POST /v1/batch/validate with supplierReview. Inspect the quote and require approval before paying.
+
 Free daily GET https://chainverdict.xyz/compare/shortlist.json for web search, Base gas and weather forecast APIs. Require a current asOfUTC. Inspect groups[].providers[].signal, latest and baseline. An offer_rate_fell flag calls for a review before the next batch. Never switch or pay on this flag alone. A verdictQuote link requests a separate 0.03 USDC Pulse offer. No samples means unknown.
 Free comparison https://chainverdict.xyz/compare and JSON https://chainverdict.xyz/compare/history.json
 Join days[].rows by exact url on shared dates only. p = unpaid probes, v = parsable offers, l = daily mean milliseconds, self = same operator as Pulse. Missing samples are unknown. GET-only probes can miss POST or parameterised routes. Inspect skipped days. Record hashes are checked against Pulse roots, not independently authenticated.
@@ -585,12 +597,12 @@ app.get("/v1/validate/isin/:isin", (req, res) => res.json(enrich("isin", validat
 
 
 // ---- Paid: batch validation (up to 500 items) ----
-app.post("/v1/batch/validate", (req, res) => {
+app.post("/v1/batch/validate", async (req, res) => {
   const items = req.body?.items;
   // Keep the first row index for each valid code within its own namespace.
   const groups = new Map();
   const results = items.map((item, index) => {
-    const type = batchType(item);
+    const type = req.body.supplierReview ? "gtin" : batchType(item);
     const validate = batchValidators.get(type);
     if (!validate) return { index, type: item?.type ?? null, error: "unknown_type", supported: [...batchValidators.keys()] };
     const detail = validate(item.value);
@@ -612,6 +624,10 @@ app.post("/v1/batch/validate", (req, res) => {
   const summary = { total: items.length, valid: results.filter(r => r.valid).length, invalid: results.filter(r => r.valid === false).length, errors: results.filter(r => r.error).length };
   for (const [type, group] of groups) {
     summary[type] = { total: group.total, uniqueValid: group.first.size, duplicates: group.duplicates };
+  }
+  if (req.body.supplierReview) {
+    try { return res.json({ summary, results, supplierReview: await signedFields(req.body) }); }
+    catch { return res.status(503).json({error:'Comparison unavailable'}); }
   }
   res.json({ summary, results });
 });
@@ -710,6 +726,7 @@ function openapiSpec() {
         op.requestBody = BODIES[oaPath];
         op.requestBody.content["application/json"].example = BAZAAR_ROUTES[route].body;
       }
+      if (oaPath === "/v1/batch/validate") describeBatch(op);
       return [oaPath, { [method.toLowerCase()]: op }];
     }))
   };

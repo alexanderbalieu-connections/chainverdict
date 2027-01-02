@@ -376,6 +376,11 @@ export function evidenceMiddleware() {
           const h = body.blockNumber ?? body.block ?? body.block_number ?? body.height;
           if (h != null) noteBlockHeight(typeof h === "object" ? h?.number : h);
           const ev = buildEvidence(req.path, body);
+          if (ev && body.supplierReview) {
+            ev.checksPerformed = [...ev.checksPerformed, "GTIN transitions on supplied row links (supplier review v1)"];
+            ev.humanApprovalRecommended = "yes";
+            ev.limitations = [...ev.limitations, "The client supplies row links and a commitment. No verification of files, ownership, SKU identity, amounts, margins or stock."];
+          }
           if (ev) return original({ ...body, _evidence: ev });
         }
       } catch {

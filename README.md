@@ -154,3 +154,41 @@ upstream state; signed responses authenticate the statement, not its accuracy.
 ### Optional referral label
 
 Callers can opt in by including `X-ChainVerdict-Source` on the paid retry. Use the actual discovery source only, such as `402index`, `agentcash`, `x402scan`, `x402apis`, `agent402` or `bazaar`. The [catalogue](https://chainverdict.xyz/catalog.json) lists the supported labels. Leave the header out for privacy or if the source is unknown. A label never changes a quote or grants access. Do not send customer IDs, wallet information or URLs in this field. Revenue reports treat labels and recognised referring sites as unverified indications.
+
+## Supplier catalogue comparison
+
+[Compare CSVs locally](https://chainverdict.xyz/supplier) or run the same logic on Node 24.
+For each incoming supplier snapshot keep the last accepted snapshot as a read-only baseline.
+Do not advance it after a failed run or a review flag. Never log the full private plan in CI.
+
+```sh
+umask 077
+node src/supplier.mjs compare previous.csv incoming.csv 20 > private-plan.json
+```
+
+Exit 0 means no flags, 2 means review, 1 means invalid input or evidence. No command pays,
+retries, imports or changes your files. Create a fresh private output path each time.
+Both CSVs must have the header `sku,gtin,currency,cost,retail,stock` and 1–500 rows each.
+Use one supplier, one SKU per row, unchanged units, pre-tax unit costs and your own
+selling prices, dot decimals (up to two places), integral nonnegative stock and UTF-8.
+The comparison uses exact SKUs and GTINs left-padded to 14 digits for matching only.
+An invalid code or a move between SKUs warrants review, including legitimate renumbering.
+Supply full files. Never silently split files, infer product identities or delete missing rows.
+
+Only when a second reviewer needs a signed record, inspect the plan's `request`.
+This optional mode exposes both GTIN lists and the mapping, which can identify a product range.
+Only that request belongs in POST /v1/batch/validate. Prior servers reject its distinct
+`supplier_gtin_v1` item type. Row indices are zero-based, excluding headers.
+Each incoming item links to one previous item or null. No automatic purchase is included.
+The signing key in a reviewed copy of the client should be pinned independently of the server.
+See /supplier for quote checks, signature verification and limits.
+
+The private commitment hashes the canonical JSON array in compare(), including the raw
+BOM-preserving decoded CSV strings, random 32-byte local salt, role labels, version,
+endpoint and margin threshold. SHA-256 uses UTF-8 and lower-case hex. Canonical encoding
+is JSON.stringify on primitive values, arrays in order and objects sorted recursively
+by JS key order, without whitespace. Verification recomputes both the local result and the
+redacted request. The Ed25519 signature covers the canonical response body, a vertical bar,
+and X-Signed-At. No independent clock, payment proof or source-file certification is implied.
+Refuse ambiguous JSON and retain exact original files and the saved plan. A lost response
+requires settlement reconciliation, never another automatic payment.
