@@ -78,3 +78,8 @@ test('same-day conflicts do not fall back to an older price',()=>{
  const d=report([row(1,3,7),row(1,3,2),row(1,228,8),row(2,5,4),row(3,4,6)]);
  assert.equal(d.windows[2].median,null);assert.equal(d.windows[2].locations,2);
 });
+test('round unit prices at the exact half cent without floating point drift',()=>{
+ const product={code,product_quantity:400,product_quantity_unit:'g'};
+ const r=report([row(1,11,4.39,{product}),row(2,26,4.05),row(3,72,4.45)]);
+ assert.deepEqual(r.windows[1].perUnit,{amount:10.98,unit:'kg'});
+});

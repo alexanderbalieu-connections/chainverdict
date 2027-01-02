@@ -16,8 +16,10 @@ function pack(product){
   const n=product?.product_quantity,u=product?.product_quantity_unit;
   if(!Number.isFinite(n)||n<=0||n>100000||!['g','kg','ml','cl','l'].includes(u))return null;
   const unit=['g','kg'].includes(u)?'kg':'L';
-  const size=n/({g:1000,kg:1,ml:1000,cl:100,l:1}[u]);
-  return {label:n+' '+u,unit,size};
+  // Use integer microlitres or milligrams so a half cent rounds up.
+  const size=n*({g:1000,kg:1000000,ml:1000,cl:10000,l:1000000}[u]);
+  if(size<1||Math.abs(size-Math.round(size))>1e-6)return null;
+  return {label:n+' '+u,unit,size:Math.round(size)};
 }
 function sample(map,days,complete,packSize){
   const rows=[...map.values()].filter(r=>!r.conflict&&r.age<days).sort((a,b)=>a.age-b.age);
@@ -26,7 +28,7 @@ function sample(map,days,complete,packSize){
   return {days,complete,locations:rows.length,oldest:rows.at(-1)?.date??null,latest:rows[0]?.date??null,
     latestAgeDays:rows[0]?.age??null,median:mid,low:mid===null?null:Math.min(...prices)/100,
     high:mid===null?null:Math.max(...prices)/100,
-    perUnit:mid!==null&&packSize?{amount:Math.round(mid*100/packSize.size)/100,unit:packSize.unit}:null};
+    perUnit:mid!==null&&packSize?{amount:Math.round(Math.round(mid*100)*1000000/packSize.size)/100,unit:packSize.unit}:null};
 }
 export function summarize(data,code,country,now){
   if(!Array.isArray(data?.items)||!Number.isSafeInteger(data.total)||data.total<data.items.length||
