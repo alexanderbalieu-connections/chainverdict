@@ -1,0 +1,1 @@
+{"name":"order-margin-review","version":"0.1.0","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"start":"node main.mjs"},"dependencies":{"apify":"4.0.0"}}

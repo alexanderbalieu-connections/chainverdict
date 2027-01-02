@@ -1,0 +1,81 @@
+{
+  "actorSpecification": 1,
+  "name": "order-margin-review",
+  "title": "Purchase Order Margin Checker and Supplier Price Requests",
+  "description": "Match two CSV feeds by barcode. Find the maximum affordable quote per pack, catch incompatible units and export price requests in one report.",
+  "version": "0.1",
+  "dockerfile": "./Dockerfile",
+  "minMemoryMbytes": 256,
+  "defaultMemoryMbytes": 256,
+  "maxMemoryMbytes": 256,
+  "input": "./input.json",
+  "output": {
+    "actorOutputSchemaVersion": 1,
+    "title": "Review",
+    "properties": {
+      "report": {
+        "type": "string",
+        "title": "Order review",
+        "template": "{{links.apiDefaultDatasetUrl}}/items"
+      }
+    }
+  },
+  "storages": {
+    "dataset": {
+      "actorSpecification": 1,
+      "fields": {
+        "type": "object",
+        "properties": {
+          "asOfUTC": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "margin": {
+            "type": "integer"
+          },
+          "held": {
+            "type": "integer"
+          },
+          "negotiate": {
+            "type": "integer"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "gapByCurrency": {
+            "type": "object"
+          },
+          "sample": {
+            "type": "boolean"
+          }
+        }
+      },
+      "views": {
+        "overview": {
+          "title": "Review",
+          "transformation": {
+            "fields": [
+              "sample",
+              "asOfUTC",
+              "margin",
+              "decision",
+              "negotiate",
+              "held",
+              "gapByCurrency",
+              "rows",
+              "requestedPrices"
+            ]
+          },
+          "display": {
+            "component": "table"
+          }
+        }
+      }
+    }
+  }
+}
