@@ -1,3 +1,4 @@
+import {shelfHandler} from './lib/shelf.js';
 import {checkOrder,signedOrder,describeOrder} from './lib/reorder-contract.js';
 import { checkReview, signedFields, describeBatch } from './lib/supplier-contract.js';
 import { distribution, skillRoutes, indexes } from './distribution.js';
@@ -366,6 +367,13 @@ app.get("/compare/history.json", async (_req, res) => {
     res.set("Retry-After", "60").status(503).json({error: "No checked recent data available"});
   }
 });
+app.get("/shelf.json",shelfHandler());
+app.get("/shelf.js",(_req,res)=>res.sendFile("shelf.js",{root:__dir}));
+app.get("/shelf",(_req,res)=>{
+  res.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+  res.set("Referrer-Policy","no-referrer");
+  res.sendFile("shelf.html",{root:__dir});
+});
 app.get(["/supplier","/reorder"], (req, res) => {
   res.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
   res.set("Referrer-Policy","no-referrer");
@@ -443,7 +451,7 @@ Sitemap: https://chainverdict.xyz/sitemap.xml
 app.get("/sitemap.xml", (_req, res) => res.type("application/xml").send(
 `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${["/", "/compare", "/supplier", "/reorder", "/barcodes", "/vessels", "/traderails", "/service-information", "/pulse/", "/pulse/evidence.html", "/pulse/inspector.html", "/pulse/purchase-evidence.html", "/pulse/status.html", "/pulse/verify.html", "/pulse/collection-method.html", "/pulse/comparison.html", "/pulse/evidence-example.html", "/llms.txt", "/openapi.json", "/.well-known/x402.json", "/v1/methodology"]
+${["/", "/compare", "/supplier", "/reorder", "/shelf", "/barcodes", "/vessels", "/traderails", "/service-information", "/pulse/", "/pulse/evidence.html", "/pulse/inspector.html", "/pulse/purchase-evidence.html", "/pulse/status.html", "/pulse/verify.html", "/pulse/collection-method.html", "/pulse/comparison.html", "/pulse/evidence-example.html", "/llms.txt", "/openapi.json", "/.well-known/x402.json", "/v1/methodology"]
   .map((u) => `  <url><loc>https://chainverdict.xyz${u}</loc></url>`).join("\n")}
 </urlset>
 `));
@@ -490,6 +498,7 @@ Free local selected Base-USDC policy comparison plus a separate new dataset of s
 Existing Pulse feed/archive supply reusable bundles; read their live quotes. Cache within your own freshness policy.
 Original archive checker: https://pulse.chainverdict.xyz/evidence.html
 ## Check a supplier quote or catalogue
+Grocery shelf prices (free): https://chainverdict.xyz/shelf and https://chainverdict.xyz/shelf.json?gtin=3017620422003&country=FR · Open Prices by Open Food Facts, ODbL. Historical only. Check status, dates and sample sizes. No automatic order approval.
 Purchasing decisions: https://chainverdict.xyz/reorder and offline Node client https://chainverdict.xyz/reorder.mjs. Match buyer-provided quotes and recent retail prices by GTIN, check packs and calculate reorder ceilings after freight and fees. Optional signed recalculation via POST /v1/batch/validate with reorderReview, 0.10 USDC on Base for 1–500 lines. Shares commercial terms. Never auto-pay or auto-order.
 Supplier catalogue changes: https://chainverdict.xyz/supplier and offline Node client https://chainverdict.xyz/supplier.mjs. Compare two supplier files locally. Optional signed GTIN transitions via POST /v1/batch/validate with supplierReview. Inspect the quote and require approval before paying.
 
