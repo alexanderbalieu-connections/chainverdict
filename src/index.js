@@ -344,6 +344,19 @@ if (X402_ENABLED) {
 
 // ---- Free discovery endpoints (agents & humans) ----
 app.use(pulseWebsite);
+// The shell and catalogue are public. Sales require the existing authenticated Pulse API.
+app.get(['/owner','/owner.css','/owner.mjs','/owner-products.mjs','/owner-report.mjs'], (req,res)=>{
+  res.set({
+    'Cache-Control':'private, no-store',
+    'X-Robots-Tag':'noindex, nofollow',
+    'X-Content-Type-Options':'nosniff',
+    'Referrer-Policy':'no-referrer',
+    'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+  });
+  const page=req.path.toLowerCase().replace(/\/$/,'');
+  res.sendFile(page==='/owner'?'owner.html':page.slice(1),{root:__dir});
+});
+
 const recentHistory = historyCache();
 app.get("/shortlist.js", (_req, res) => res.sendFile("shortlist.js", { root: __dir }));
 app.get("/compare/shortlist.json", async (_req, res) => {

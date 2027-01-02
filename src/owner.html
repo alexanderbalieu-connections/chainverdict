@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>ChainVerdict · Product dashboard</title>
+<link rel="stylesheet" href="/owner.css"><script type="module" src="/owner.mjs"></script>
+</head><body>
+<header><a href="/" class="word"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#143c33"/><path d="M22 8a9 9 0 1 0 0 16" stroke="#fff" fill="none" stroke-width="2.6"/><path d="m14 15 4 4 8-10" fill="none" stroke="#c7ed92" stroke-width="3"/></svg>ChainVerdict</a><button type="button" id="lock" hidden>Lock</button><button type="button" id="signin">Owner login</button></header>
+<main>
+<h1>Product dashboard</h1>
+<p id="status" role="status">Checking owner access…</p>
+<noscript>Enable JavaScript to use the product guide and unlock sales.</noscript>
+<form id="access" hidden autocomplete="off" method="post">
+<label for="secret">Owner access token</label>
+<input id="secret" type="password" maxlength="160" required autocomplete="off" autocapitalize="off" spellcheck="false">
+<label class="choice"><input id="remember" type="checkbox"> Remember this private browser for 30 days</label>
+<div class="inline"><button class="primary" type="submit">Unlock sales</button><button id="cancel" type="button">Cancel</button></div>
+<small>Use the same owner token as the payments dashboard. Never send it in chat or put it in a link.</small>
+</form>
+<div id="summary"></div>
+<nav aria-label="Views"><button id="products" type="button">Products</button><button id="endpoints" type="button">Endpoints</button><a href="/pulse/dashboard.html">Payments ↗</a></nav>
+<div class="filter"><input type="search" id="search" aria-label="Find a product or route" placeholder="Find a product or API path"><select id="sort" aria-label="Show activity" hidden><option value="all">All activity</option><option value="paid">Paid recently</option><option value="prior">Prior only</option><option value="missing">Missing in Bazaar</option></select></div>
+<p class="small" id="found" aria-live="polite"></p>
+<div id="screen"><div id="cards"></div><div id="detail" hidden></div></div>
+</main><footer><a href="/service-information">Privacy &amp; service information</a> · <a href="/pulse/status.html">Pulse status</a></footer>
+</body></html>
